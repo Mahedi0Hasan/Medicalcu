@@ -1,0 +1,75 @@
+# Medicine Calculator BD
+
+Medicine price search, billing and percentage-discount calculator for Bangladesh (৳ BDT).
+React + TypeScript + Vite + Tailwind, Supabase (Postgres, Auth, Edge Functions), installable PWA, ready for Capacitor (Android).
+
+## Features
+- **Search** by brand, generic, strength or manufacturer (multi-word, e.g. `para 500`). Every result shows its price **source**, last-updated date, and a cached/stale flag.
+- **Manual entry** for any medicine. You can tick a box to remember it on the device so it shows up in later searches.
+- **Demo data**: 10 *fictional* "Demo…" medicines with placeholder prices, labelled **"DEMO – not a real price"** everywhere, including on print and PDF. You can switch them off in Settings.
+- **Billing**: unlimited rows, quantity stepper, decimal quantities (e.g. 0.5 strip), edit, delete, clear. The current bill is saved automatically.
+- **Discount**: 0–100 % with up to 2 decimals, quick presets, instant recalculation. Invalid input is flagged and blocks saving.
+- **Exact money math**: integer paisa with a single half-up rounding step. The server recomputes and enforces the same totals.
+- **Bills**: save, history, search, view, delete, copy back to the calculator, print (Bangla supported), and PDF (Latin text only, see the note below).
+- **Bangla / English** interface with Bangla digits.
+- **Offline**: the app shell is precached and saved bills are readable offline. Bills saved offline sync later, and the sync is idempotent.
+
+## Run locally
+```bash
+npm install
+cp .env.example .env.local     # optional: leave Supabase vars empty for local-only mode
+npm run dev                    # http://localhost:5173
+npm test                       # 77 tests: maths, UI flows, services, Edge Function, SQL/RLS
+npm run build && npm run preview
+```
+If no Supabase variables are set, the app runs in **local-only mode**: search covers manual and demo entries, and bills are stored in the browser.
+
+## Supabase setup
+1. Create a project at supabase.com, then link it: `npx supabase link --project-ref <ref>`.
+2. Apply the schema: `npx supabase db push` (runs `supabase/migrations/20261130000000_init.sql`).
+   - Tables: `medicines`, `bills`, `bill_items` (price/name **snapshots**), `medicine_search_cache`.
+   - RLS: users can only read, insert and delete their own bills. Saved bills are immutable. The catalogue is read-only to clients. The cache is visible to the service role only.
+   - `create_bill()` RPC: inserts the bill and its items atomically, **recomputes totals server-side**, and is idempotent on the bill id.
+3. Deploy the search function: `npx supabase functions deploy medicine-search`.
+4. Put `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in `.env.local` (and in Vercel).
+5. Enable Email auth (Authentication → Providers) so users can sign in and sync bills.
+
+## Oushodh API integration — status
+The Oushodh docs (https://oushodh.dev/docs) were **not reachable from the build environment**, so no endpoint, auth header or response field has been assumed. The Edge Function adapter (`supabase/functions/_shared/oushodh.ts`) is configuration-driven and **stays disabled** until these secrets are set from the official docs:
+
+```bash
+npx supabase secrets set \
+  OUSHODH_API_KEY=... \
+  OUSHODH_BASE_URL=<API origin from docs> \
+  OUSHODH_SEARCH_PATH=<search path, may contain {q}> \
+  OUSHODH_QUERY_PARAM=<query param name, if path has no {q}> \
+  OUSHODH_AUTH_HEADER=<header from docs> OUSHODH_AUTH_PREFIX=<e.g. Bearer, if documented> \
+  OUSHODH_PRICE_UNIT=taka \
+  OUSHODH_FIELD_MAP='{"results":"…","externalId":"…","brandName":"…","genericName":"…","strength":"…","dosageForm":"…","manufacturer":"…","packSize":"…","price":"…","updatedAt":"…"}'
+```
+How a search is answered: fresh cache (up to 6 h) → live API (8 s timeout, 2 retries with backoff, honours `Retry-After`) → stale cache up to 7 days, flagged in the UI → Supabase catalogue. The key exists only in function secrets and never reaches the browser. Every record is validated before use.
+
+## Deploy to Vercel
+Import the repo in Vercel (framework: Vite), add the two `VITE_SUPABASE_*` env vars, and deploy. `vercel.json` handles SPA routing, service-worker caching and security headers. Optionally, set the Edge Function secret `ALLOWED_ORIGINS=https://your-app.vercel.app` to restrict CORS.
+
+## Android (Capacitor)
+Needs Android Studio / the Android SDK on your machine:
+```bash
+npm run cap:android        # build web app, add + sync the Android project
+npx cap open android       # build the APK / AAB in Android Studio
+```
+Meanwhile, the PWA can be installed on Android straight from Chrome ("Install app").
+
+## Notes & limitations
+- The PDF uses jsPDF's built-in Latin fonts. Bangla text typed into names becomes "?" in the PDF. To get a fully Bangla invoice, use **Print → Save as PDF**.
+- Prices are shown exactly as the source lists them. The app never invents prices: demo prices are fictional and clearly labelled.
+
+## Structure
+```
+src/components/{MedicineSearch,MedicineList,BillingTable,DiscountCalculator,BillSummary,Header,common}
+src/pages/{Dashboard,BillHistory,Settings}
+src/services/{medicineApi,billingService,supabase}.ts
+src/hooks  src/types  src/utils (money, pdf, storage…)  src/i18n  src/data/demoMedicines.ts
+supabase/migrations  supabase/functions/{medicine-search,_shared}  supabase/tests
+public/manifest.json  public/icons/
+```

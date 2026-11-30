@@ -1,0 +1,4 @@
+-- Optional local seed. Intentionally EMPTY of real medicines:
+-- prices must come from Oushodh or from a verified source you add yourself, e.g.
+-- insert into public.medicines (brand_name, generic_name, strength, dosage_form, manufacturer, pack_size, mrp, source, verified_at)
+-- values ('<brand>', '<generic>', '<strength>', '<form>', '<manufacturer>', '<pack>', <verified price>, 'catalog', now());

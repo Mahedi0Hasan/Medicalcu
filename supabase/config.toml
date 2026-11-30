@@ -1,0 +1,6 @@
+# Minimal Supabase CLI config. Run `supabase init` to generate the full file if needed.
+project_id = "medicine-calculator-bd"
+
+[functions.medicine-search]
+# The app calls this function with the user's (or anon) JWT via supabase.functions.invoke.
+verify_jwt = true
