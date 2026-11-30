@@ -24,13 +24,14 @@ const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE
 
 interface Row {
   id: string; brand_name: string; generic_name: string | null; strength: string | null; dosage_form: string | null
-  manufacturer: string | null; pack_size: string | null; mrp: number | string | null; source: 'oushodh' | 'catalog'; verified_at: string | null
+  manufacturer: string | null; pack_size: string | null; units_per_pack: number | null; mrp: number | string | null; source: 'oushodh' | 'catalog'; verified_at: string | null
 }
-const COLS = 'id,brand_name,generic_name,strength,dosage_form,manufacturer,pack_size,mrp,source,verified_at'
+const COLS = 'id,brand_name,generic_name,strength,dosage_form,manufacturer,pack_size,units_per_pack,mrp,source,verified_at'
 const toDTO = (r: Row): MedicineDTO => ({
   id: r.id, brandName: r.brand_name, genericName: r.generic_name ?? '', strength: r.strength ?? '',
   dosageForm: r.dosage_form ?? '', manufacturer: r.manufacturer ?? '', packSize: r.pack_size ?? '',
-  pricePaisa: r.mrp === null ? null : Math.round(Number(r.mrp) * 100), source: r.source, verifiedAt: r.verified_at,
+  pricePaisa: r.mrp === null ? null : Math.round(Number(r.mrp) * 100), unitsPerPack: r.units_per_pack,
+  source: r.source, verifiedAt: r.verified_at,
 })
 
 const store: Store = {
@@ -49,7 +50,7 @@ const store: Store = {
       rows.map((r) => ({
         source: 'oushodh', external_id: r.externalId, brand_name: r.brandName, generic_name: r.genericName || null,
         strength: r.strength || null, dosage_form: r.dosageForm || null, manufacturer: r.manufacturer || null,
-        pack_size: r.packSize || null, mrp: r.mrp, verified_at: r.verifiedAt, updated_at: new Date().toISOString(),
+        pack_size: r.packSize || null, units_per_pack: r.unitsPerPack, mrp: r.mrp, verified_at: r.verifiedAt, updated_at: new Date().toISOString(),
       })),
       { onConflict: 'source,external_id' },
     ).select(`${COLS},external_id`)

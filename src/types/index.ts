@@ -19,6 +19,8 @@ export interface Medicine {
   /** Listed price per pack in paisa (1 ৳ = 100 paisa). null = price unknown. */
   pricePaisa: number | null
   source: PriceSource
+  /** Tablets/capsules in one pack, when known. Enables selling by 10/20/30… */
+  unitsPerPack?: number | null
   /** ISO date the price was last verified/updated by its source. */
   verifiedAt: string | null
   /** True when served from cache rather than a fresh provider call. */
@@ -34,10 +36,16 @@ export interface BillItem {
   genericName?: string
   strength: string
   packSize: string
-  /** Price per pack in paisa. */
+  /** Price of ONE selling unit in paisa: the whole pack, or N tablets when `sellUnits` is set. */
   unitPricePaisa: number
   quantity: number
   source: PriceSource
+  dosageForm?: string
+  /** Listed price of the whole pack (paisa) — kept so the selling unit can be changed later. */
+  packPricePaisa?: number
+  unitsPerPack?: number | null
+  /** null/undefined = sold by the whole pack; a number = sold in bundles of that many tablets. */
+  sellUnits?: number | null
 }
 
 export interface BillTotals {

@@ -5,10 +5,12 @@
  */
 import { PGlite } from '@electric-sql/pglite'
 import { pg_trgm } from '@electric-sql/pglite/contrib/pg_trgm'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { beforeAll, describe, expect, it } from 'vitest'
 
-const migration = readFileSync(new URL('../migrations/20261130000000_init.sql', import.meta.url), 'utf8')
+const MIGRATIONS = new URL('../migrations/', import.meta.url)
+// Every migration, in filename (timestamp) order.
+const migrations = readdirSync(MIGRATIONS).filter((f) => f.endsWith('.sql')).sort().map((f) => readFileSync(new URL(f, MIGRATIONS), 'utf8'))
 const ALICE = '11111111-1111-1111-1111-111111111111'
 const BOB = '22222222-2222-2222-2222-222222222222'
 let db: PGlite
@@ -46,7 +48,7 @@ const createBill = (id: string, pct: number, its = items()) =>
 beforeAll(async () => {
   db = await PGlite.create({ extensions: { pg_trgm } })
   await db.exec(SUPABASE_STUB)
-  await db.exec(migration)
+  for (const m of migrations) await db.exec(m)
 }, 60_000)
 
 describe('database schema', () => {
@@ -137,8 +139,8 @@ describe('database schema', () => {
     expect(rows[0].n).toBe(17586)
     expect(rows[0].priced).toBe(17586 - 3188)
     const napa = await db.query<Record<string, string>>(
-      `select brand_name, manufacturer, mrp, pack_size from medicines where search_text ilike '%napa%' and search_text ilike '%tablet%' and strength = '500mg' and brand_name = 'Napa'`)
-    expect(napa.rows).toEqual([{ brand_name: 'Napa', manufacturer: 'Beximco Pharmaceuticals Ltd.', mrp: '400.00', pack_size: "500's pack" }])
+      `select brand_name, manufacturer, mrp, pack_size, units_per_pack from medicines where search_text ilike '%napa%' and search_text ilike '%tablet%' and strength = '500mg' and brand_name = 'Napa'`)
+    expect(napa.rows).toEqual([{ brand_name: 'Napa', manufacturer: 'Beximco Pharmaceuticals Ltd.', mrp: '400.00', pack_size: "500's pack", units_per_pack: 500 }])
     // Re-running the seed updates in place instead of duplicating.
     await db.exec(readFileSync(new URL('../seed/medicinedb.sql', import.meta.url), 'utf8'))
     expect((await db.query<{ n: number }>(`select count(*)::int as n from medicines where external_id like 'medicinedb:%'`)).rows[0].n).toBe(17586)

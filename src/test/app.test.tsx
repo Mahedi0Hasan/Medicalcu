@@ -81,7 +81,7 @@ describe('dashboard workflow', () => {
 
     await user.click(screen.getByRole('button', { name: 'Edit Local Syrup' }))
     const edit = screen.getByRole('dialog')
-    const price = within(edit).getByLabelText(/price per pack/i)
+    const price = within(edit).getByLabelText(/price for: whole pack/i)
     await user.clear(price)
     await user.type(price, '90')
     await user.click(within(edit).getByRole('button', { name: 'Save' }))
@@ -134,9 +134,38 @@ describe('dashboard workflow', () => {
     const add = await screen.findByRole('button', { name: 'Add Napa 500mg' }, { timeout: 3000 })
     expect(screen.getByText(/medicinedb dataset/i)).toBeInTheDocument()
     expect(screen.getAllByText('Price may be outdated').length).toBeGreaterThan(0)
+    expect(screen.getAllByTestId('per10')[0]).toHaveTextContent('10 tablets: ৳8.00')
     await user.click(add)
-    expect(grandTotal()).toBe('৳400.00')
+    // Tablets are sold by 10 by default: ৳400 per 500 → ৳8.00 for 10.
+    expect(grandTotal()).toBe('৳8.00')
     expect(within(screen.getByTestId('bill-row')).getByText('Dataset 2021')).toBeInTheDocument()
+  })
+
+  it('switches a row between 1/10/20/30/40/50 tablets and the whole pack', async () => {
+    const { user } = renderApp()
+    await user.type(screen.getByRole('searchbox', { name: /search medicine/i }), 'napa tablet 500mg')
+    await user.click(await screen.findByRole('button', { name: 'Add Napa 500mg' }, { timeout: 3000 }))
+    const select = screen.getByRole('combobox', { name: 'Sell as Napa 500mg' })
+    expect([...select.querySelectorAll('option')].map((o) => o.textContent)).toEqual([
+      "Whole pack (500 tablets) · ৳400.00", '1 tablet · ৳0.80', '10 tablets · ৳8.00', '20 tablets · ৳16.00',
+      '30 tablets · ৳24.00', '40 tablets · ৳32.00', '50 tablets · ৳40.00',
+    ])
+    await user.selectOptions(select, '30')
+    expect(grandTotal()).toBe('৳24.00')
+    await user.click(screen.getByRole('button', { name: 'Increase Napa 500mg' }))
+    expect(grandTotal()).toBe('৳48.00') // 2 × 30 tablets
+    await user.selectOptions(select, 'pack')
+    expect(grandTotal()).toBe('৳800.00') // 2 whole packs
+    // Editing the price of "10 tablets" keeps the pack price consistent
+    await user.selectOptions(select, '10')
+    await user.click(screen.getByRole('button', { name: 'Edit Napa 500mg' }))
+    const price = within(screen.getByRole('dialog')).getByLabelText(/price for: 10 tablets/i)
+    await user.clear(price)
+    await user.type(price, '10')
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save' }))
+    expect(grandTotal()).toBe('৳20.00') // 2 × ৳10
+    await user.selectOptions(select, 'pack')
+    expect(grandTotal()).toBe('৳1,000.00') // pack price now ৳500 (৳10 per 10 × 50)
   })
 
   it('renders in Bangla with Bangla digits', async () => {

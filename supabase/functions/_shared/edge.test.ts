@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { fetchWithRetry, parseRetryAfter, UpstreamError } from './http'
-import { buildSearchUrl, createOushodhProvider, mapRecord, readOushodhConfig, type OushodhConfig } from './oushodh'
+import { createOushodhProvider, mapRecord, pickPrice, readOushodhConfig } from './oushodh'
 import { CACHE_FRESH_MS, normalizeQuery, searchMedicines } from './search'
 import type { MedicineDTO, Store } from './types'
 
@@ -39,41 +39,50 @@ describe('fetchWithRetry', () => {
   })
 })
 
-const cfg: OushodhConfig = {
-  apiKey: 'k', baseUrl: 'https://api.example.test', searchPath: '/search', queryParam: 'q', authHeader: 'X-Key', priceUnit: 'taka',
-  fieldMap: { results: 'data.items', externalId: 'id', brandName: 'name', genericName: 'generic.name', strength: 'strength', price: 'price', updatedAt: 'updated' },
+// Shapes follow the official SDK types (github.com/oushodh/oushodh-js src/models).
+const napa = {
+  id: 'MED-012933', uuid: 'u-napa', brand: 'Napa', product_name: 'Napa 500 mg Tablet', generic_name: 'Paracetamol',
+  strength: '500 mg', dosage_form: 'Tablet', manufacturer: 'Beximco Pharmaceuticals Ltd.', size: null,
+  last_updated: '2026-11-20T10:00:00Z',
+  prices: { currency: 'BDT', unit: { amount: 1.2, source: 'dgda' }, sizes: [], strip: { amount: 12, units: 10, source: 'dgda' }, packs: [] },
 }
 
-describe('Oushodh adapter (configuration-driven, no guessed endpoints)', () => {
-  it('stays disabled until every required secret is provided', () => {
+describe('Oushodh adapter (endpoints and fields from the official SDK)', () => {
+  it('is enabled only by the OUSHODH_API_KEY secret', () => {
     expect(readOushodhConfig(() => undefined)).toBeNull()
-    const env: Record<string, string> = { OUSHODH_API_KEY: 'k', OUSHODH_BASE_URL: 'https://a.test/', OUSHODH_SEARCH_PATH: '/s', OUSHODH_AUTH_HEADER: 'X-Key' }
-    expect(readOushodhConfig((k) => env[k])).toBeNull() // no field map
-    env.OUSHODH_FIELD_MAP = '{"externalId":"id","brandName":"name"}'
-    expect(readOushodhConfig((k) => env[k])).toBeNull() // no query param / {q}
-    env.OUSHODH_QUERY_PARAM = 'q'
-    expect(readOushodhConfig((k) => env[k])).toMatchObject({ baseUrl: 'https://a.test', priceUnit: 'taka' })
-    env.OUSHODH_FIELD_MAP = 'not json'
-    expect(readOushodhConfig((k) => env[k])).toBeNull()
+    expect(readOushodhConfig((k) => (k === 'OUSHODH_API_KEY' ? '  ' : undefined))).toBeNull()
+    expect(readOushodhConfig((k) => (k === 'OUSHODH_API_KEY' ? 'oush_x' : undefined))).toEqual({ apiKey: 'oush_x', baseUrl: 'https://api.oushodh.dev' })
   })
-  it('builds the search URL from configuration', () => {
-    expect(buildSearchUrl(cfg, 'napa 500')).toBe('https://api.example.test/search?q=napa+500')
-    expect(buildSearchUrl({ ...cfg, searchPath: '/m/{q}' }, 'a b')).toBe('https://api.example.test/m/a%20b')
+  it('maps a medicine, preferring a price with a known tablet count', () => {
+    expect(mapRecord(napa)).toEqual({
+      externalId: 'u-napa', brandName: 'Napa', genericName: 'Paracetamol', strength: '500 mg', dosageForm: 'Tablet',
+      manufacturer: 'Beximco Pharmaceuticals Ltd.', packSize: "10's strip", mrp: 12, unitsPerPack: 10, verifiedAt: '2026-11-20T10:00:00.000Z',
+    })
+    const withPack = { ...napa, prices: { ...napa.prices, packs: [{ amount: 600, units: 500, label: "500's box", source: 'dgda' }] } }
+    expect(mapRecord(withPack)).toMatchObject({ mrp: 600, unitsPerPack: 500, packSize: "500's box" })
+    const unitOnly = { ...napa, prices: { currency: 'BDT', unit: { amount: 1.2 }, strip: null, packs: [], sizes: [] } }
+    expect(mapRecord(unitOnly)).toMatchObject({ mrp: 1.2, unitsPerPack: 1 })
   })
-  it('maps and validates provider records', () => {
-    expect(mapRecord({ id: 7, name: 'X', generic: { name: 'G' }, price: '12.50', updated: '2026-10-01' }, cfg))
-      .toMatchObject({ externalId: '7', brandName: 'X', genericName: 'G', mrp: 12.5, verifiedAt: '2026-10-01T00:00:00.000Z' })
-    expect(mapRecord({ id: 1, name: 'X' }, cfg)?.mrp).toBeNull()
-    expect(mapRecord({ name: 'no id' }, cfg)).toBeNull()
-    expect(mapRecord({ id: 1, name: 'X', price: -3 }, cfg)).toBeNull()
-    expect(mapRecord({ id: 1, name: 'X', price: 1250 }, { ...cfg, priceUnit: 'paisa' })?.mrp).toBe(12.5)
+  it('never invents a price: no price, bad values or another currency → null', () => {
+    expect(mapRecord({ ...napa, prices: null })?.mrp).toBeNull()
+    expect(pickPrice({ currency: 'USD', unit: { amount: 1 } })).toBeNull()
+    expect(pickPrice({ currency: 'BDT', strip: { amount: -5, units: 10 }, packs: [] })).toBeNull()
+    expect(mapRecord({ brand: 'no id' })).toBeNull()
+    expect(mapRecord(null)).toBeNull()
   })
-  it('sends the key only in the configured header and rejects unexpected shapes', async () => {
-    const f = vi.fn().mockResolvedValueOnce(json({ data: { items: [{ id: 1, name: 'A' }, { bad: true }] } })).mockResolvedValueOnce(json({ data: 'oops' }))
-    const p = createOushodhProvider(cfg, { fetchImpl: f, sleep: noSleep })
-    expect(await p.search('a')).toHaveLength(1)
-    expect(f.mock.calls[0][1].headers['X-Key']).toBe('k')
-    await expect(p.search('a')).rejects.toThrow(/not an array/)
+  it('calls /v1/medicines/search with a Bearer key and validates the body', async () => {
+    const f = vi.fn().mockResolvedValueOnce(json({ items: [napa, { junk: true }], total: 2 })).mockResolvedValueOnce(json({ data: [] }))
+    const p = createOushodhProvider({ apiKey: 'oush_k', baseUrl: 'https://api.example.test' }, { fetchImpl: f, sleep: noSleep })
+    expect(await p.search('napa 500')).toHaveLength(1)
+    const [url, init] = f.mock.calls[0]
+    expect(url).toBe('https://api.example.test/v1/medicines/search?q=napa+500&limit=30')
+    expect(init.headers.Authorization).toBe('Bearer oush_k')
+    await expect(p.search('x')).rejects.toThrow(/items is not an array/)
+  })
+  it('does not wait out a monthly quota (quota_exceeded has a huge Retry-After)', async () => {
+    const f = vi.fn().mockResolvedValue(json({ error: { code: 'quota_exceeded' } }, 429, { 'retry-after': '86400' }))
+    await expect(fetchWithRetry('https://x.test', {}, { fetchImpl: f, sleep: noSleep })).rejects.toMatchObject({ status: 429 })
+    expect(f).toHaveBeenCalledTimes(1)
   })
 })
 

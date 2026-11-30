@@ -43,10 +43,11 @@ export async function fetchWithRetry(url: string, init: RequestInit, opts: Retry
       if (res.ok) return res
       const retryAfter = parseRetryAfter(res.headers.get('retry-after'))
       lastErr = new UpstreamError(`upstream ${res.status}`, res.status, retryAfter)
-      if (!RETRYABLE.has(res.status) || attempt === retries) throw lastErr
+      // A Retry-After longer than our max wait (e.g. a monthly quota) is not worth retrying.
+      if (!RETRYABLE.has(res.status) || attempt === retries || (retryAfter ?? 0) > maxDelayMs) throw lastErr
       await sleep(Math.min(maxDelayMs, retryAfter ?? baseDelayMs * 2 ** attempt))
     } catch (e) {
-      if (e instanceof UpstreamError && (!RETRYABLE.has(e.status) || attempt === retries)) throw e
+      if (e instanceof UpstreamError && (!RETRYABLE.has(e.status) || attempt === retries || (e.retryAfterMs ?? 0) > maxDelayMs)) throw e
       lastErr = e instanceof UpstreamError ? e : new UpstreamError(e instanceof Error ? e.message : String(e), 0)
       if (attempt === retries) throw lastErr
       if (!(e instanceof UpstreamError)) await sleep(Math.min(maxDelayMs, baseDelayMs * 2 ** attempt))

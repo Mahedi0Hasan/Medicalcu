@@ -28,6 +28,7 @@ export function validateMedicine(raw: unknown): Medicine | null {
     manufacturer: str(r.manufacturer),
     packSize: str(r.packSize),
     verifiedAt: verifiedAt && !Number.isNaN(Date.parse(verifiedAt)) ? verifiedAt : null,
+    unitsPerPack: typeof r.unitsPerPack === 'number' && Number.isInteger(r.unitsPerPack) && r.unitsPerPack > 0 && r.unitsPerPack <= 5000 ? r.unitsPerPack : null,
     cached: r.cached === true,
     stale: r.stale === true,
   }

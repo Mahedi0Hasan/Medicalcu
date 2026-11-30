@@ -9,6 +9,11 @@ import { isSupabaseConfigured, supabase } from './supabase'
 export const MIN_QUERY_LENGTH = 2
 /** Server-side search (Edge Function `medicine-search`) is opt-in: deploy the function first. */
 export const REMOTE_SEARCH_ENABLED = import.meta.env.VITE_ENABLE_REMOTE_SEARCH === 'true'
+/** Set when the server reports no live provider, so we stop paying a round-trip per keystroke. */
+let remoteUnavailable = false
+export function resetRemoteAvailability() {
+  remoteUnavailable = false
+}
 const REMOTE_TIMEOUT_MS = 10_000
 
 /* ---------------- manual medicines (stored on this device) ---------------- */
@@ -142,7 +147,7 @@ export async function searchMedicines(query: string, opts: SearchOptions): Promi
   if (q.length < MIN_QUERY_LENGTH) return { results: [], remoteProvider: null, remoteError: null }
   const manual = listManualMedicines().filter((m) => matchesQuery(m, q))
   const demo = opts.includeDemo ? searchLocal(q, true).filter((m) => m.source === 'demo') : []
-  const remoteFn = opts.remote ?? (isSupabaseConfigured && REMOTE_SEARCH_ENABLED ? searchRemote : null)
+  const remoteFn = opts.remote ?? (isSupabaseConfigured && REMOTE_SEARCH_ENABLED && !remoteUnavailable ? searchRemote : null)
   const online = opts.online ?? (typeof navigator === 'undefined' ? true : navigator.onLine)
 
   const catalogP: Promise<{ rows: Medicine[]; error: string | null }> =
@@ -155,9 +160,12 @@ export async function searchMedicines(query: string, opts: SearchOptions): Promi
 
   let remote: SearchResponse | null = null
   let remoteError: string | null = null
-  if (remoteFn && online) {
+  // Live prices are for signed-in users only (the function requires a user JWT), which also protects the API quota.
+  const signedIn = opts.remote ? true : !!(await supabase?.auth.getSession())?.data.session
+  if (remoteFn && online && signedIn) {
     try {
       remote = await remoteFn(q, opts.signal)
+      if (!opts.remote && remote.notice === 'provider_not_configured' && remote.results.length === 0) remoteUnavailable = true
     } catch (e) {
       if (opts.signal?.aborted) throw e
       remoteError = e instanceof Error ? e.message : String(e)

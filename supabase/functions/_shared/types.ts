@@ -8,6 +8,7 @@ export interface MedicineDTO {
   manufacturer: string
   packSize: string
   pricePaisa: number | null
+  unitsPerPack?: number | null
   source: 'oushodh' | 'catalog'
   verifiedAt: string | null
   cached?: boolean
@@ -31,6 +32,7 @@ export interface ProviderMedicine {
   packSize: string
   /** Price in taka, or null when the provider lists none. */
   mrp: number | null
+  unitsPerPack: number | null
   verifiedAt: string | null
 }
 

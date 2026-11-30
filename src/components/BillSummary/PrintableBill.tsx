@@ -3,6 +3,7 @@ import { useSettings } from '../../hooks/settings'
 import type { Bill } from '../../types'
 import { formatDateTime } from '../../utils/date'
 import { formatNumber, formatTaka, lineSubtotal } from '../../utils/money'
+import { sellLabel } from '../BillingTable/SellUnitSelect'
 
 type PrintBill = Pick<Bill, 'items' | 'subtotalPaisa' | 'discountPercent' | 'discountAmountPaisa' | 'finalAmountPaisa' | 'createdAt'> &
   Partial<Pick<Bill, 'id' | 'customerName'>>
@@ -41,7 +42,7 @@ export function PrintableBill({ bill }: { bill: PrintBill | null }) {
             {bill.items.map((i, idx) => (
               <tr key={i.id} className="border-b border-gray-300">
                 <td className="py-1">{formatNumber(idx + 1, lang)}</td>
-                <td className="py-1">{i.name}{i.packSize ? ` (${i.packSize})` : ''}{i.source === 'demo' ? ' *' : ''}</td>
+                <td className="py-1">{i.name} ({sellLabel(i, lang, t('wholePack'))}){i.source === 'demo' ? ' *' : ''}</td>
                 <td className="py-1">{i.strength}</td>
                 <td className="py-1 text-right">{formatNumber(i.quantity, lang)}</td>
                 <td className="py-1 text-right">{formatTaka(i.unitPricePaisa, lang)}</td>

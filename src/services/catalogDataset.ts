@@ -8,7 +8,7 @@ import type { Medicine } from '../types'
 
 export const CATALOG_URL = '/data/medicines-catalog.json'
 
-type Row = [number, string, number, number, string, string, number | null, string]
+type Row = [number, string, number, number, string, string, number | null, string, (number | null)?]
 interface CatalogFile {
   meta: { name: string; url: string; license: string; updatedAt: string; count: number }
   generics: string[]
@@ -32,7 +32,7 @@ export function buildCatalog(file: CatalogFile): Catalog {
   const hay: string[] = []
   for (const r of file.rows) {
     if (!Array.isArray(r) || r.length < 8 || typeof r[1] !== 'string') continue
-    const [id, brandName, g, c, dosageForm, strength, price, packSize] = r
+    const [id, brandName, g, c, dosageForm, strength, price, packSize, units] = r
     const m: Medicine = {
       id: `mdb-${id}`,
       brandName,
@@ -40,6 +40,7 @@ export function buildCatalog(file: CatalogFile): Catalog {
       manufacturer: file.manufacturers[c] ?? '',
       dosageForm, strength, packSize,
       pricePaisa: typeof price === 'number' && Number.isInteger(price) && price > 0 ? price : null,
+      unitsPerPack: typeof units === 'number' && Number.isInteger(units) && units > 0 ? units : null,
       source: 'catalog',
       verifiedAt,
       stale: true,

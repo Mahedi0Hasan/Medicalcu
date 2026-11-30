@@ -5,16 +5,18 @@ import { formatTaka, lineSubtotal } from '../../utils/money'
 import { Card } from '../common/Card'
 import { SourceBadge } from '../common/SourceBadge'
 import { QuantityStepper } from './QuantityStepper'
+import { sellLabel, SellUnitSelect } from './SellUnitSelect'
 
 interface Props {
   items: BillItem[]
   onQuantity: (id: string, q: number) => void
+  onSellUnits: (id: string, units: number | null) => void
   onEdit: (item: BillItem) => void
   onRemove: (id: string) => void
   onClear: () => void
 }
 
-export function BillingTable({ items, onQuantity, onEdit, onRemove, onClear }: Props) {
+export function BillingTable({ items, onQuantity, onSellUnits, onEdit, onRemove, onClear }: Props) {
   const { t, lang } = useSettings()
   const label = (i: BillItem) => `${i.name} ${i.strength}`.trim()
 
@@ -52,8 +54,8 @@ export function BillingTable({ items, onQuantity, onEdit, onRemove, onClear }: P
               <thead>
                 <tr className="border-b border-slate-100 text-left text-xs uppercase tracking-wide text-slate-500">
                   <th className="px-5 py-2 font-medium">{t('medicineName')}</th>
-                  <th className="px-2 py-2 font-medium">{t('packSize')}</th>
-                  <th className="px-2 py-2 text-right font-medium">{t('pricePerPack').replace(' (৳)', '')}</th>
+                  <th className="px-2 py-2 font-medium">{t('sellAs')}</th>
+                  <th className="px-2 py-2 text-right font-medium">{t('price')}</th>
                   <th className="px-2 py-2 text-center font-medium">{t('quantity')}</th>
                   <th className="px-2 py-2 text-right font-medium">{t('subtotal')}</th>
                   <th className="px-5 py-2"><span className="sr-only">Actions</span></th>
@@ -69,7 +71,7 @@ export function BillingTable({ items, onQuantity, onEdit, onRemove, onClear }: P
                         <SourceBadge source={i.source} />
                       </p>
                     </td>
-                    <td className="px-2 py-3 text-slate-600">{i.packSize || '—'}</td>
+                    <td className="px-2 py-3"><SellUnitSelect item={i} onChange={(u) => onSellUnits(i.id, u)} label={label(i)} /></td>
                     <td className="px-2 py-3 text-right tabular-nums">{formatTaka(i.unitPricePaisa, lang)}</td>
                     <td className="px-2 py-3 text-center"><QuantityStepper value={i.quantity} onChange={(q) => onQuantity(i.id, q)} label={label(i)} /></td>
                     <td className="px-2 py-3 text-right font-semibold tabular-nums" data-testid="row-subtotal">{formatTaka(lineSubtotal(i.unitPricePaisa, i.quantity), lang)}</td>
@@ -92,8 +94,9 @@ export function BillingTable({ items, onQuantity, onEdit, onRemove, onClear }: P
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="font-semibold text-slate-900">{i.name} <span className="font-normal text-slate-500">{i.strength}</span></p>
-                    <p className="text-xs text-slate-500">{i.packSize || '—'} · {formatTaka(i.unitPricePaisa, lang)}</p>
+                    <p className="text-xs text-slate-500">{sellLabel(i, lang, t('wholePack'))} · {formatTaka(i.unitPricePaisa, lang)}</p>
                     <div className="mt-1"><SourceBadge source={i.source} /></div>
+                    <div className="mt-2"><SellUnitSelect item={i} onChange={(u) => onSellUnits(i.id, u)} label={`${label(i)} (m)`} /></div>
                   </div>
                   <div className="flex gap-1">
                     <button type="button" className="btn-icon" onClick={() => onEdit(i)} aria-label={`${t('edit')} ${label(i)} (m)`}><Pencil className="h-4 w-4" /></button>

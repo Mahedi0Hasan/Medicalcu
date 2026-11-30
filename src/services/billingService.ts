@@ -2,6 +2,7 @@ import type { Bill, BillItem, PriceSource } from '../types'
 import { isUuid, uid } from '../utils/id'
 import { computeTotals, lineSubtotal } from '../utils/money'
 import { KEYS, readJSON, writeJSON } from '../utils/storage'
+import { sellLabelEn } from '../utils/units'
 import { supabase } from './supabase'
 
 /* ------------------------------ construction ----------------------------- */
@@ -139,7 +140,8 @@ export function toRpcPayload(bill: Bill) {
       medicine_name_snapshot: i.name,
       generic_name_snapshot: i.genericName ?? null,
       strength_snapshot: i.strength || null,
-      pack_size_snapshot: i.packSize || null,
+      // What one quantity meant: "10 tablets" or the whole pack size.
+      pack_size_snapshot: sellLabelEn(i) || null,
       unit_price_snapshot: toTaka(i.unitPricePaisa),
       quantity: i.quantity,
       subtotal: toTaka(lineSubtotal(i.unitPricePaisa, i.quantity)),

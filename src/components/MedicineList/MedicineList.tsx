@@ -2,7 +2,8 @@ import { Check, Clock, Plus } from 'lucide-react'
 import { useSettings } from '../../hooks/settings'
 import type { Medicine } from '../../types'
 import { formatDate } from '../../utils/date'
-import { formatTaka } from '../../utils/money'
+import { formatNumber, formatTaka } from '../../utils/money'
+import { bundlePricePaisa, isCountableForm, unitWord } from '../../utils/units'
 import { Pill, SourceBadge } from '../common/SourceBadge'
 
 interface Props {
@@ -45,6 +46,11 @@ export function MedicineList({ medicines, addedIds, onSelect }: Props) {
               <p className={`text-sm font-bold ${noPrice ? 'text-slate-400' : 'text-slate-900'}`}>
                 {noPrice ? t('priceUnknown') : formatTaka(m.pricePaisa!, lang)}
               </p>
+              {!noPrice && m.unitsPerPack && isCountableForm(m.dosageForm) && (
+                <p className="-mt-1 text-[11px] font-medium text-brand-700" data-testid="per10">
+                  {formatNumber(10, lang)} {unitWord(m.dosageForm, lang)}: {formatTaka(bundlePricePaisa(m.pricePaisa!, m.unitsPerPack, 10), lang)}
+                </p>
+              )}
               <button
                 type="button"
                 onClick={() => onSelect(m)}

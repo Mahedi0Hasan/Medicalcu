@@ -9,6 +9,7 @@ React + TypeScript + Vite + Tailwind, Supabase (Postgres, Auth, Edge Functions),
 - **Medicine catalogue (built in, works offline):** 17,586 Bangladeshi brands with generic name, manufacturer, strength, dosage form, pack size and listed price per pack. The data comes from the open [medicinedb](https://github.com/WSAyan/medicinedb) dataset (MIT licence, © 2021 Wahid Sadique Ayan; licence text in `public/data/medicinedb-LICENSE.txt`).
   - **The dataset was last updated on 29 Sep 2021.** Every catalogue price is labelled "Dataset 2021" and "Price may be outdated". Confirm the current MRP before you bill; a price can be corrected with the row's Edit button.
   - 3,188 entries have no usable price in the source (missing, or ambiguous like `5456,50`). These show "Price not listed" and open the manual form when added, so nothing is guessed.
+- **Sell by tablets:** tablets and capsules with a known pack count can be billed as the whole pack or as 1 / 10 / 20 / 30 / 40 / 50 units. The price is the listed pack price × N ÷ units per pack, rounded half-up to the paisa; no price is ever estimated. The default is 10 (one strip).
 - **Demo data:** 10 *fictional* "Demo…" medicines, off by default. When switched on in Settings, they are labelled "DEMO – not a real price" everywhere.
 - **Billing**: unlimited rows, quantity stepper, decimal quantities (e.g. 0.5 strip), edit, delete, clear. The current bill is saved automatically.
 - **Discount**: 0–100 % with up to 2 decimals, quick presets, instant recalculation. Invalid input is flagged and blocks saving.
@@ -45,20 +46,15 @@ npx supabase db execute --file supabase/seed/medicinedb.sql   # optional: load t
 ```
 The app searches the offline catalogue first, and it works without Supabase. Once the seed is loaded, the `medicine-search` Edge Function also searches it server-side, and duplicate results are merged. To use newer prices, replace this file with a newer verified source in the same format.
 
-## Oushodh API integration — status
-The Oushodh docs (https://oushodh.dev/docs) were **not reachable from the build environment**, so no endpoint, auth header or response field has been assumed. The Edge Function adapter (`supabase/functions/_shared/oushodh.ts`) is configuration-driven and **stays disabled** until these secrets are set from the official docs:
+## Live prices (Oushodh API)
+The `medicine-search` Edge Function uses the documented Oushodh API (`GET /v1/medicines/search`, `Authorization: Bearer oush_…`; fields per the official SDK [oushodh/oushodh-js](https://github.com/oushodh/oushodh-js)). It reads pack, strip and unit prices from `prices` (BDT), including the unit count used for per-tablet billing.
 
-```bash
-npx supabase secrets set \
-  OUSHODH_API_KEY=... \
-  OUSHODH_BASE_URL=<API origin from docs> \
-  OUSHODH_SEARCH_PATH=<search path, may contain {q}> \
-  OUSHODH_QUERY_PARAM=<query param name, if path has no {q}> \
-  OUSHODH_AUTH_HEADER=<header from docs> OUSHODH_AUTH_PREFIX=<e.g. Bearer, if documented> \
-  OUSHODH_PRICE_UNIT=taka \
-  OUSHODH_FIELD_MAP='{"results":"…","externalId":"…","brandName":"…","genericName":"…","strength":"…","dosageForm":"…","manufacturer":"…","packSize":"…","price":"…","updatedAt":"…"}'
-```
-How a search is answered: fresh cache (up to 6 h) → live API (8 s timeout, 2 retries with backoff, honours `Retry-After`) → stale cache up to 7 days, flagged in the UI → Supabase catalogue. The key exists only in function secrets and never reaches the browser. Every record is validated before use.
+To turn on live prices:
+1. Get an active plan and create a key (it starts with `oush_`) at https://app.oushodh.dev. Without an active plan, the API answers `403 plan_expired`.
+2. Supabase dashboard → Edge Functions → Secrets → add `OUSHODH_API_KEY`.
+3. Live search is used only for **signed-in** users, which protects the monthly quota. Results are cached for 6 h, fall back to a stale cache for up to 7 days (flagged in the UI), and then to the bundled catalogue.
+
+Deploy or update the function with `npx supabase functions deploy medicine-search`. `VITE_ENABLE_REMOTE_SEARCH=true` makes the app call it.
 
 ## Deploy to Vercel
 Import the repo in Vercel (framework: Vite), add the two `VITE_SUPABASE_*` env vars, and deploy. `vercel.json` handles SPA routing, service-worker caching and security headers. Optionally, set the Edge Function secret `ALLOWED_ORIGINS=https://your-app.vercel.app` to restrict CORS.

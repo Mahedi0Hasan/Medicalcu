@@ -1,5 +1,6 @@
 import type { Bill } from '../types'
 import { formatTaka, lineSubtotal } from './money'
+import { sellLabelEn } from './units'
 
 type PdfBill = Pick<Bill, 'items' | 'subtotalPaisa' | 'discountPercent' | 'discountAmountPaisa' | 'finalAmountPaisa' | 'createdAt'> &
   Partial<Pick<Bill, 'id' | 'customerName'>>
@@ -15,7 +16,7 @@ const tk = (paisa: number) => formatTaka(paisa, 'en', false).replace(/^/, 'Tk ')
 export function pdfRows(bill: PdfBill): string[][] {
   return bill.items.map((i, idx) => [
     String(idx + 1),
-    latin(`${i.name}${i.packSize ? ` (${i.packSize})` : ''}${i.source === 'demo' ? ' [DEMO]' : ''}`),
+    latin(`${i.name}${sellLabelEn(i) ? ` (${sellLabelEn(i)})` : ''}${i.source === 'demo' ? ' [DEMO]' : ''}`),
     latin(i.strength || '-'),
     String(Number(i.quantity.toFixed(3))),
     tk(i.unitPricePaisa),

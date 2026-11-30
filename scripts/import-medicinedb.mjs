@@ -7,6 +7,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { isCountableForm, parsePackUnits } from './pack-units.mjs'
 
 const SRC = process.argv[2]
 if (!SRC) throw new Error('usage: node scripts/import-medicinedb.mjs <medicinedb dir>')
@@ -45,7 +46,9 @@ for (const b of brands) {
   const key = [name, strength, form, pack, company].join('|').toLowerCase()
   if (seen.has(key)) { stats.dupes++; continue }
   seen.add(key)
-  rows.push([Number(id), name, intern(gList, gIdx, generic), intern(cList, cIdx, company), form, strength, pricePaisa, pack])
+  const units = isCountableForm(form) ? parsePackUnits(pack) : null
+  if (units) stats.withUnits = (stats.withUnits ?? 0) + 1
+  rows.push([Number(id), name, intern(gList, gIdx, generic), intern(cList, cIdx, company), form, strength, pricePaisa, pack, units])
   stats.kept++
 }
 rows.sort((a, b) => a[1].localeCompare(b[1]))
@@ -54,7 +57,7 @@ const LICENSE = readFileSync(join(SRC, 'LICENSE'), 'utf8')
 const meta = {
   name: 'medicinedb', url: SOURCE_URL, license: 'MIT', updatedAt: DATASET_DATE, count: rows.length,
   note: 'Prices are listed MRPs from the dataset (taka per pack) as of its last update and may be outdated.',
-  columns: ['id', 'brandName', 'genericIdx', 'manufacturerIdx', 'dosageForm', 'strength', 'pricePaisa', 'packSize'],
+  columns: ['id', 'brandName', 'genericIdx', 'manufacturerIdx', 'dosageForm', 'strength', 'pricePaisa', 'packSize', 'unitsPerPack'],
 }
 writeFileSync('public/data/medicines-catalog.json', JSON.stringify({ meta, generics: gList, manufacturers: cList, rows }))
 writeFileSync('public/data/medicinedb-LICENSE.txt', `Medicine catalogue data: ${SOURCE_URL}\n\n${LICENSE}`)
@@ -66,10 +69,10 @@ const out = [
   'begin;',
 ]
 for (let i = 0; i < rows.length; i += 500) {
-  out.push('insert into public.medicines (external_id, brand_name, generic_name, manufacturer, dosage_form, strength, mrp, pack_size, source, verified_at) values')
-  out.push(rows.slice(i, i + 500).map(([id, name, g, c, form, strength, p, pack]) =>
-    `(${sq(`medicinedb:${id}`)},${sq(name)},${sq(gList[g])},${sq(cList[c])},${sq(form)},${sq(strength)},${p === null ? 'null' : (p / 100).toFixed(2)},${sq(pack)},'catalog','${DATASET_DATE}')`).join(',\n'))
-  out.push("on conflict (source, external_id) do update set brand_name = excluded.brand_name, generic_name = excluded.generic_name, manufacturer = excluded.manufacturer, dosage_form = excluded.dosage_form, strength = excluded.strength, mrp = excluded.mrp, pack_size = excluded.pack_size, verified_at = excluded.verified_at, updated_at = now();")
+  out.push('insert into public.medicines (external_id, brand_name, generic_name, manufacturer, dosage_form, strength, mrp, pack_size, units_per_pack, source, verified_at) values')
+  out.push(rows.slice(i, i + 500).map(([id, name, g, c, form, strength, p, pack, units]) =>
+    `(${sq(`medicinedb:${id}`)},${sq(name)},${sq(gList[g])},${sq(cList[c])},${sq(form)},${sq(strength)},${p === null ? 'null' : (p / 100).toFixed(2)},${sq(pack)},${units ?? 'null'},'catalog','${DATASET_DATE}')`).join(',\n'))
+  out.push("on conflict (source, external_id) do update set brand_name = excluded.brand_name, generic_name = excluded.generic_name, manufacturer = excluded.manufacturer, dosage_form = excluded.dosage_form, strength = excluded.strength, mrp = excluded.mrp, pack_size = excluded.pack_size, units_per_pack = excluded.units_per_pack, verified_at = excluded.verified_at, updated_at = now();")
 }
 out.push('commit;')
 writeFileSync('supabase/seed/medicinedb.sql', out.join('\n') + '\n')

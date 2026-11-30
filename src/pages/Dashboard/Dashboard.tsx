@@ -10,7 +10,9 @@ import { MedicineForm, type MedicineFormValues } from '../../components/Medicine
 import { MedicineSearch } from '../../components/MedicineSearch/MedicineSearch'
 import { useAuth } from '../../hooks/auth'
 import { useSettings } from '../../hooks/settings'
-import { medicineToItem, useBill } from '../../hooks/useBill'
+import { canSellByUnits, medicineToItem, useBill } from '../../hooks/useBill'
+import { sellLabel } from '../../components/BillingTable/SellUnitSelect'
+import { packPriceFromBundle } from '../../utils/units'
 import { usePrint } from '../../hooks/usePrint'
 import { buildBill, pushBill, saveLocalBill } from '../../services/billingService'
 import { saveManualMedicine } from '../../services/medicineApi'
@@ -21,7 +23,7 @@ import { downloadBillPdf } from '../../utils/pdf'
 type ManualState = { prefill: Partial<MedicineFormValues> } | null
 
 export function Dashboard() {
-  const { t } = useSettings()
+  const { t, lang } = useSettings()
   const { user } = useAuth()
   const { state, dispatch, totals, discountError } = useBill()
   const [manual, setManual] = useState<ManualState>(null)
@@ -50,13 +52,17 @@ export function Dashboard() {
     if (v.remember) {
       medicineId = saveManualMedicine({
         brandName: v.brandName, genericName: v.genericName, strength: v.strength, dosageForm: v.dosageForm,
-        manufacturer: v.manufacturer, packSize: v.packSize, pricePaisa: v.pricePaisa,
+        manufacturer: v.manufacturer, packSize: v.packSize, pricePaisa: v.pricePaisa, unitsPerPack: v.unitsPerPack,
       }).id
       setSearchRefresh((n) => n + 1)
     }
     dispatch({
       type: 'add',
-      item: { medicineId, name: v.brandName, genericName: v.genericName || undefined, strength: v.strength, packSize: v.packSize, unitPricePaisa: v.pricePaisa, quantity: v.quantity, source: 'manual' },
+      item: {
+        medicineId, name: v.brandName, genericName: v.genericName || undefined, strength: v.strength, packSize: v.packSize,
+        dosageForm: v.dosageForm || undefined, unitPricePaisa: v.pricePaisa, packPricePaisa: v.pricePaisa,
+        unitsPerPack: v.unitsPerPack, sellUnits: null, quantity: v.quantity, source: 'manual',
+      },
     })
     setManual(null)
   }
@@ -64,11 +70,17 @@ export function Dashboard() {
   const onEditSubmit = (v: MedicineFormValues) => {
     if (!editing) return
     const priceChanged = v.pricePaisa !== editing.unitPricePaisa
+    // The price field holds the price of the selected unit (pack or N tablets); keep the pack price in step.
+    const packPricePaisa = !priceChanged
+      ? editing.packPricePaisa
+      : editing.sellUnits && canSellByUnits(editing)
+        ? packPriceFromBundle(v.pricePaisa, editing.unitsPerPack!, editing.sellUnits)
+        : v.pricePaisa
     dispatch({
       type: 'update',
       id: editing.id,
       // A hand-edited price is no longer the source's listed price.
-      patch: { name: v.brandName, strength: v.strength, packSize: v.packSize, unitPricePaisa: v.pricePaisa, quantity: v.quantity, ...(priceChanged ? { source: 'manual' as const } : {}) },
+      patch: { name: v.brandName, strength: v.strength, packSize: v.packSize, unitPricePaisa: v.pricePaisa, packPricePaisa, quantity: v.quantity, ...(priceChanged ? { source: 'manual' as const } : {}) },
     })
     setEditing(null)
   }
@@ -102,6 +114,7 @@ export function Dashboard() {
         <BillingTable
           items={state.items}
           onQuantity={(id, quantity) => dispatch({ type: 'update', id, patch: { quantity } })}
+          onSellUnits={(id, units) => dispatch({ type: 'setSellUnits', id, units })}
           onEdit={setEditing}
           onRemove={(id) => dispatch({ type: 'remove', id })}
           onClear={() => dispatch({ type: 'clear' })}
@@ -129,6 +142,7 @@ export function Dashboard() {
         {editing && (
           <MedicineForm
             mode="edit"
+            priceLabel={`${t('priceForSelected')}: ${sellLabel(editing, lang, t('wholePack'))} (৳)`}
             initial={{ brandName: editing.name, strength: editing.strength, packSize: editing.packSize, pricePaisa: editing.unitPricePaisa, quantity: editing.quantity }}
             onSubmit={onEditSubmit}
             onCancel={() => setEditing(null)}
