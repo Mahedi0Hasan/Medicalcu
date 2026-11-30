@@ -11,10 +11,10 @@ import { MedicineSearch } from '../../components/MedicineSearch/MedicineSearch'
 import { useAuth } from '../../hooks/auth'
 import { useSettings } from '../../hooks/settings'
 import { canSellByUnits, medicineToItem, useBill } from '../../hooks/useBill'
-import { sellLabel } from '../../components/BillingTable/SellUnitSelect'
+import { sellLabel } from '../../utils/sellLabel'
 import { packPriceFromBundle } from '../../utils/units'
 import { usePrint } from '../../hooks/usePrint'
-import { buildBill, nextInvoiceNo, pushBill, saveLocalBill } from '../../services/billingService'
+import { buildBill, formatInvoiceNo, nextInvoice, pushBill, saveLocalBill } from '../../services/billingService'
 import { saveManualMedicine } from '../../services/medicineApi'
 import { supabase } from '../../services/supabase'
 import type { BillItem, Medicine } from '../../types'
@@ -85,24 +85,34 @@ export function Dashboard() {
     setEditing(null)
   }
 
-  const onSave = async () => {
-    if (state.items.length === 0 || discountError) return
+  /** Saves the current bill (device first, then cloud) and returns it, with its invoice number. */
+  const saveCurrent = async () => {
+    if (state.items.length === 0 || discountError) return null
     setSaving(true)
-    const bill = buildBill(state.items, totals.discountPercent, { userId: user?.id ?? null, customerName, invoiceNo: nextInvoiceNo(user?.id ?? null) })
+    let bill = buildBill(state.items, totals.discountPercent, { userId: user?.id ?? null, customerName, ...nextInvoice(user?.id ?? null) })
     saveLocalBill(bill)
     let msg = t('billSavedLocal')
     if (user && supabase && navigator.onLine) {
       try {
-        saveLocalBill(await pushBill(bill))
+        bill = await pushBill(bill)
+        saveLocalBill(bill)
         msg = t('billSavedCloud')
       } catch (e) {
         console.error('Cloud save failed; bill kept on device and will sync later.', e)
       }
     }
     setSaving(false)
-    show(msg)
+    show(`${msg} · ${formatInvoiceNo(bill.invoiceNo, bill.invoiceSeries)}`)
     dispatch({ type: 'clear' })
     setCustomerName('')
+    return bill
+  }
+
+  const onSave = () => void saveCurrent()
+  // The receipt carries the real invoice number because the bill is saved first.
+  const onSaveAndPrint = async () => {
+    const bill = await saveCurrent()
+    if (bill) print(bill)
   }
 
   const onPdf = () => downloadBill(makePreview(), t, lang).catch((e) => show(String(e), 'error'))
@@ -118,14 +128,16 @@ export function Dashboard() {
           onSellUnits={(id, units) => dispatch({ type: 'setSellUnits', id, units })}
           onEdit={setEditing}
           onRemove={(id) => {
-            const before = state
+            const index = state.items.findIndex((i) => i.id === id)
+            const item = state.items[index]
             dispatch({ type: 'remove', id })
-            show(t('itemRemoved'), 'ok', { label: t('undo'), onClick: () => dispatch({ type: 'restore', state: before }) })
+            // Undo brings back only this row, never discarding medicines added since.
+            if (item) show(t('itemRemoved'), 'ok', { label: t('undo'), onClick: () => dispatch({ type: 'reinsert', item, index }) })
           }}
           onClear={() => {
             const before = state
             dispatch({ type: 'clear' })
-            show(t('billCleared'), 'ok', { label: t('undo'), onClick: () => dispatch({ type: 'restore', state: before }) })
+            show(t('billCleared'), 'ok', { label: t('undo'), onClick: () => dispatch({ type: 'unclear', state: before }) })
           }}
         />
       </div>
@@ -138,6 +150,7 @@ export function Dashboard() {
           customerName={customerName}
           onCustomerName={setCustomerName}
           onSave={onSave}
+          onSaveAndPrint={onSaveAndPrint}
           onPrint={() => print(makePreview())}
           onPdf={onPdf}
         />

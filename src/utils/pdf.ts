@@ -6,7 +6,7 @@ import type { Lang } from '../types'
 import { sellLabelEn } from './units'
 
 type PdfBill = Pick<Bill, 'items' | 'subtotalPaisa' | 'discountPercent' | 'discountAmountPaisa' | 'finalAmountPaisa' | 'createdAt'> &
-  Partial<Pick<Bill, 'id' | 'customerName' | 'invoiceNo'>>
+  Partial<Pick<Bill, 'id' | 'customerName' | 'invoiceNo' | 'invoiceSeries'>>
 
 const NON_LATIN = /[^\x20-\x7E]/
 
@@ -57,7 +57,7 @@ export async function downloadBillPdf(bill: PdfBill): Promise<void> {
   doc.rect(0, 0, w, 64, 'F')
   doc.setTextColor(255)
   doc.setFont('helvetica', 'bold').setFontSize(18).text('Medicalcu', 40, 40)
-  doc.setFont('helvetica', 'normal').setFontSize(10).text(`Invoice ${formatInvoiceNo(bill.invoiceNo, bill.id)}`.trim(), w - 40, 32, { align: 'right' })
+  doc.setFont('helvetica', 'normal').setFontSize(10).text(`Invoice ${formatInvoiceNo(bill.invoiceNo, bill.invoiceSeries, bill.id)}`.trim(), w - 40, 32, { align: 'right' })
   doc.text(stamp, w - 40, 46, { align: 'right' })
 
   doc.setTextColor(30)
@@ -65,6 +65,11 @@ export async function downloadBillPdf(bill: PdfBill): Promise<void> {
   if (bill.customerName) {
     doc.setFontSize(11).text(`Customer: ${latin(bill.customerName)}`, 40, y)
     y += 16
+  }
+  if (!bill.invoiceNo && !bill.id) {
+    doc.setTextColor(180, 83, 9).setFontSize(10).text('DRAFT - not saved yet (no invoice number)', 40, y)
+    doc.setTextColor(30)
+    y += 14
   }
   if (bill.items.some((i) => i.source === 'demo')) {
     doc.setTextColor(180, 83, 9).setFontSize(10).text('Contains DEMO items - prices are NOT real.', 40, y)

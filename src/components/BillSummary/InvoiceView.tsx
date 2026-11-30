@@ -3,15 +3,15 @@ import type { Bill, Lang } from '../../types'
 import { formatDateTime } from '../../utils/date'
 import { formatNumber, formatTaka, lineSubtotal } from '../../utils/money'
 import { formatInvoiceNo } from '../../services/billingService'
-import { sellLabel } from '../BillingTable/SellUnitSelect'
+import { sellLabel } from '../../utils/sellLabel'
 
 export type InvoiceBill = Pick<Bill, 'items' | 'subtotalPaisa' | 'discountPercent' | 'discountAmountPaisa' | 'finalAmountPaisa' | 'createdAt'> &
-  Partial<Pick<Bill, 'id' | 'customerName' | 'invoiceNo'>>
+  Partial<Pick<Bill, 'id' | 'customerName' | 'invoiceNo' | 'invoiceSeries'>>
 
 /** The invoice layout, shared by Print and by the Bangla-capable PDF. Plain props: renders outside React context too. */
 export function InvoiceView({ bill, t, lang }: { bill: InvoiceBill; t: (k: StringKey) => string; lang: Lang }) {
   const hasDemo = bill.items.some((i) => i.source === 'demo')
-  const no = formatInvoiceNo(bill.invoiceNo, bill.id)
+  const no = formatInvoiceNo(bill.invoiceNo, bill.invoiceSeries, bill.id)
   return (
     <div className="mx-auto max-w-[720px] bg-white p-6 text-[12px] text-black">
       <div className="flex items-start justify-between border-b-2 border-black pb-3">
@@ -24,6 +24,7 @@ export function InvoiceView({ bill, t, lang }: { bill: InvoiceBill; t: (k: Strin
           {bill.customerName && <p>{bill.customerName}</p>}
         </div>
       </div>
+      {!bill.invoiceNo && !bill.id && <p className="mt-2 border-2 border-dashed border-black p-1 text-center font-bold" data-testid="draft-banner">{t('draftNotSaved')}</p>}
       {hasDemo && <p className="mt-2 border border-black p-1 text-center font-bold">{t('demoBadge')}</p>}
       <table className="mt-3 w-full border-collapse">
         <thead>

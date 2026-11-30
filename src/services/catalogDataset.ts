@@ -131,21 +131,3 @@ export function searchCatalogHits(cat: Catalog, query: string, limit = 40): Cata
 export function searchCatalog(cat: Catalog, query: string, limit = 40): Medicine[] {
   return searchCatalogHits(cat, query, limit).items
 }
-
-export async function searchCatalogDataset(query: string): Promise<CatalogHits> {
-  return searchCatalogHits(await loadCatalog(), query)
-}
-
-/**
- * Warm the catalogue (and the offline cache) in the background, but only on a good,
- * non-metered-looking connection — never on 2G/3G or with Data Saver on.
- */
-export function prefetchCatalogWhenIdle(): void {
-  if (typeof window === 'undefined' || !navigator.onLine) return
-  const conn = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection
-  if (conn?.saveData || (conn?.effectiveType && conn.effectiveType !== '4g')) return
-  const run = () => void loadCatalog().catch(() => {})
-  const ric = (window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback
-  if (ric) ric(run, { timeout: 8000 })
-  else window.setTimeout(run, 4000)
-}

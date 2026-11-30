@@ -1,26 +1,14 @@
 import { Minus, Plus } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useSettings } from '../../hooks/settings'
 import { parseQuantity } from '../../utils/money'
 
 export function QuantityStepper({ value, onChange, label }: { value: number; onChange: (q: number) => void; label: string }) {
   const { t } = useSettings()
-  const [text, setText] = useState(String(value))
-  const [invalid, setInvalid] = useState(false)
-  useEffect(() => {
-    setText(String(value))
-    setInvalid(false)
-  }, [value])
-
-  const commit = (raw: string) => {
-    const q = parseQuantity(raw)
-    if (q === null) {
-      setInvalid(true)
-      return
-    }
-    setInvalid(false)
-    if (q !== value) onChange(q)
-  }
+  // While the user is typing we show their draft; otherwise the field always mirrors `value`.
+  const [draft, setDraft] = useState<string | null>(null)
+  const text = draft ?? String(value)
+  const invalid = draft !== null && parseQuantity(draft) === null
 
   const step = (delta: number) => {
     const next = Number((value + delta).toFixed(3))
@@ -39,19 +27,14 @@ export function QuantityStepper({ value, onChange, label }: { value: number; onC
           value={text}
           aria-label={`${t('quantityLong')} ${label}`}
           aria-invalid={invalid}
+          onFocus={() => setDraft(String(value))}
           onChange={(e) => {
-            setText(e.target.value)
+            setDraft(e.target.value)
             const q = parseQuantity(e.target.value)
-            setInvalid(q === null)
-            if (q !== null) onChange(q)
+            if (q !== null && q !== value) onChange(q)
           }}
-          onBlur={(e) => {
-            commit(e.target.value)
-            if (parseQuantity(e.target.value) === null) {
-              setText(String(value))
-              setInvalid(false)
-            }
-          }}
+          // Leaving the field drops an invalid draft and shows the last valid quantity again.
+          onBlur={() => setDraft(null)}
         />
         <button type="button" className="px-2 py-1.5 text-slate-500 hover:text-brand-700" onClick={() => step(1)} aria-label={`${t('increase')} ${label}`}>
           <Plus className="h-3.5 w-3.5" />

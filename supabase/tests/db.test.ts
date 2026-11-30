@@ -140,7 +140,11 @@ describe('database schema', () => {
         { medicine_name_snapshot: 'Napa', unit_price_snapshot: 8, quantity: 3, price_source: 'catalog',
           pack_size_snapshot: "500's pack", pack_price_snapshot: 400, units_per_pack: 500, sell_units: 10, dosage_form_snapshot: 'Tablet' },
       ])]))
-    expect(rows[0]).toMatchObject({ invoice_no: 7, final_amount: '24.00' })
+    expect(rows[0]).toMatchObject({ invoice_no: 7, invoice_series: 'A', final_amount: '24.00' })
+    const dev = await as(ALICE, () => db.query<Record<string, string>>(
+      `select * from public.create_bill(gen_random_uuid(), null, 0, now(), '[{"medicine_name_snapshot":"x","unit_price_snapshot":1,"quantity":1}]'::jsonb, 7, 'D')`))
+    expect(dev.rows[0]).toMatchObject({ invoice_no: 7, invoice_series: 'D' }) // same number, different series: no clash
+    await expect(as(ALICE, () => db.query(`select public.create_bill(gen_random_uuid(), null, 0, now(), '[{"medicine_name_snapshot":"x","unit_price_snapshot":1,"quantity":1}]'::jsonb, 1, 'Z')`))).rejects.toThrow(/invoice_series/)
     const items = await as(ALICE, () => db.query<Record<string, unknown>>(
       `select pack_size_snapshot, pack_price_snapshot, units_per_pack, sell_units, dosage_form_snapshot from bill_items where bill_id = 'aaaaaaaa-0000-0000-0000-000000000020'`))
     expect(items.rows).toEqual([{ pack_size_snapshot: "500's pack", pack_price_snapshot: '400.00', units_per_pack: 500, sell_units: 10, dosage_form_snapshot: 'Tablet' }])

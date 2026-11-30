@@ -8,12 +8,14 @@ import type { MedicineDTO, ProviderMedicine, Store } from './_shared/types.ts'
 // Only the app's own sites may call this from a browser. Override with the ALLOWED_ORIGINS secret.
 const DEFAULT_ORIGINS = 'https://medicalcu.vercel.app,https://medicine-calculator-bd.vercel.app,http://localhost:5173,http://localhost:4173'
 const ALLOWED_ORIGINS = (Deno.env.get('ALLOWED_ORIGINS') || DEFAULT_ORIGINS).split(',').map((s) => s.trim()).filter(Boolean)
+// Vercel preview deployments of this project (e.g. medicine-calculator-abc123-smartorder-bd.vercel.app).
+const PREVIEW_ORIGIN = new RegExp(Deno.env.get('ALLOWED_ORIGIN_PATTERN') || '^https://medicine-calculator-[a-z0-9-]+-smartorder-bd\\.vercel\\.app$')
 const PER_MINUTE = Number(Deno.env.get('SEARCH_LIMIT_PER_MINUTE') || 30)
 const PER_DAY = Number(Deno.env.get('SEARCH_LIMIT_PER_DAY') || 1000)
 
 function cors(req: Request): Record<string, string> {
   const origin = req.headers.get('origin') ?? ''
-  const allow = ALLOWED_ORIGINS.includes('*') ? '*' : ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0]
+  const allow = ALLOWED_ORIGINS.includes('*') ? '*' : ALLOWED_ORIGINS.includes(origin) || PREVIEW_ORIGIN.test(origin) ? origin : ALLOWED_ORIGINS[0]
   return {
     'Access-Control-Allow-Origin': allow,
     'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',

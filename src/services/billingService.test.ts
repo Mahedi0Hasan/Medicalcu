@@ -27,7 +27,7 @@ vi.mock('./supabase', () => {
 })
 
 import {
-  buildBill, claimDeviceBills, deleteLocalBill, fetchCloudBills, formatInvoiceNo, nextInvoiceNo, forgetAccountBills, fromDb, getLocalBill, listLocalBills, pushBill, visibleBills,
+  buildBill, claimDeviceBills, deleteLocalBill, fetchCloudBills, formatInvoiceNo, nextInvoice, forgetAccountBills, fromDb, getLocalBill, listLocalBills, pushBill, visibleBills,
   saveLocalBill, searchBills, syncBills, toRpcPayload,
 } from './billingService'
 
@@ -108,6 +108,17 @@ describe('cloud mapping', () => {
     expect(db.bills).toHaveLength(1)
     expect(getLocalBill(anon.id)).toMatchObject({ userId: 'user-1', synced: true })
   })
+  it('claimed device bills keep their D-series number, so account numbers never collide', async () => {
+    const dev = buildBill(items, 0, { ...nextInvoice(null) }) // D-0001, saved signed out
+    saveLocalBill(dev)
+    const mine = buildBill(items, 0, { userId: 'user-1', ...nextInvoice('user-1') }) // #0001
+    saveLocalBill(await pushBill(mine))
+    await claimDeviceBills('user-1')
+    const numbers = listLocalBills().map((b) => formatInvoiceNo(b.invoiceNo, b.invoiceSeries)).sort()
+    expect(numbers).toEqual(['#0001', 'D-0001'])
+    expect(nextInvoice('user-1').invoiceNo).toBe(2)
+    expect(nextInvoice(null)).toEqual({ invoiceNo: 2, invoiceSeries: 'D' })
+  })
   it("hides other accounts' bills and forgets an account's cached bills on sign-out", async () => {
     const mine = await pushBill(buildBill(items, 0, { userId: 'user-1' }))
     saveLocalBill(mine)
@@ -127,14 +138,16 @@ describe('cloud mapping', () => {
     expect(getLocalBill(bill.id)?.synced).toBe(false)
   })
   it('numbers invoices sequentially and keeps how each row was sold through the cloud', async () => {
-    expect(nextInvoiceNo('user-1')).toBe(1)
-    expect(nextInvoiceNo('user-1')).toBe(2)
-    expect(nextInvoiceNo(null)).toBe(1) // separate series for signed-out use
+    expect(nextInvoice('user-1')).toEqual({ invoiceNo: 1, invoiceSeries: 'A' })
+    expect(nextInvoice('user-1')).toEqual({ invoiceNo: 2, invoiceSeries: 'A' })
+    expect(nextInvoice(null)).toEqual({ invoiceNo: 1, invoiceSeries: 'D' }) // separate series for signed-out use
     expect(formatInvoiceNo(7)).toBe('#0007')
+    expect(formatInvoiceNo(7, 'D')).toBe('D-0007')
     const sold = { ...items[0], packPricePaisa: 40000, unitsPerPack: 500, sellUnits: 10, dosageForm: 'Tablet', unitPricePaisa: 800 }
     const bill = buildBill([sold], 0, { userId: 'user-1', invoiceNo: 3 })
     const payload = toRpcPayload(bill)
     expect(payload.p_invoice_no).toBe(3)
+    expect(payload.p_invoice_series).toBe('A')
     expect(payload.p_items[0]).toMatchObject({ pack_price_snapshot: 400, units_per_pack: 500, sell_units: 10, dosage_form_snapshot: 'Tablet', pack_size_snapshot: '10' })
     await pushBill(bill)
     const back = fromDb({ ...(db.bills[0] as object), invoice_no: 3 } as never)

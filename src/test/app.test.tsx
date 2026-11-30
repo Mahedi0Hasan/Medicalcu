@@ -45,6 +45,10 @@ describe('dashboard workflow', () => {
     await user.clear(qty)
     await user.type(qty, '-1')
     expect(qty).toHaveAttribute('aria-invalid', 'true')
+    expect(finalAmount()).toBe('৳25.00') // an invalid entry never changes the bill
+    await user.tab() // leaving the field restores the last valid quantity
+    expect(qty).toHaveValue('2.5')
+    expect(qty).toHaveAttribute('aria-invalid', 'false')
   })
 
   it('applies a percentage discount instantly and validates it', async () => {
@@ -184,12 +188,41 @@ describe('dashboard workflow', () => {
     expect(grandTotal()).toBe('৳35.00')
   })
 
+  it('undo never discards medicines added after the removal', async () => {
+    const { user } = renderApp()
+    await addDemo(user, 'demopara', /add demopara 500 mg/i)
+    await addDemo(user, 'democet', /add democet 10 mg/i)
+    await user.click(screen.getByRole('button', { name: 'Delete DemoPara 500 mg' }))
+    await addDemo(user, 'demoome', /add demoome 20 mg/i)
+    await user.click(screen.getByRole('button', { name: 'Undo' }))
+    const names = () => screen.getAllByTestId('bill-row').map((r) => r.querySelector('p')?.textContent)
+    expect(names()).toEqual(['DemoPara', 'DemoCet', 'DemoOme']) // back in its old place, DemoOme kept
+    await user.click(screen.getByRole('button', { name: /clear bill/i }))
+    await addDemo(user, 'demoazi', /add demoazi 500 mg/i)
+    await user.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(names()).toEqual(['DemoPara', 'DemoCet', 'DemoOme', 'DemoAzi'])
+  })
+
+  it('save & print saves first, so the receipt has the invoice number; unsaved prints say DRAFT', async () => {
+    const { user } = renderApp()
+    window.print = () => {}
+    await addDemo(user, 'demopara', /add demopara 500 mg/i)
+    await user.click(screen.getByRole('button', { name: /^print$/i }))
+    expect(await screen.findByTestId('draft-banner')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /save & print/i }))
+    expect(await screen.findByText(/saved on this device · D-0001/i)).toBeInTheDocument()
+    await waitFor(() => expect(document.getElementById('print-root')?.textContent).toMatch(/Invoice D-0001/))
+    expect(screen.queryByTestId('draft-banner')).not.toBeInTheDocument()
+    expect(listLocalBills()[0]).toMatchObject({ invoiceNo: 1, invoiceSeries: 'D' })
+  })
+
   it('blocks print and PDF while the discount is invalid', async () => {
     const { user } = renderApp()
     await addDemo(user, 'demopara', /add demopara 500 mg/i)
     await user.type(screen.getByTestId('discount-input'), '150')
-    expect(screen.getByRole('button', { name: /print/i })).toBeDisabled()
-    expect(screen.getByRole('button', { name: /pdf/i })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /^print$/i })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /^pdf$/i })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /save & print/i })).toBeDisabled()
   })
 
   it('renders in Bangla with Bangla digits', async () => {

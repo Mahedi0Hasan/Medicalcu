@@ -4,20 +4,22 @@ import { useDebounce } from './useDebounce'
 
 export function useMedicineSearch(query: string, includeDemo: boolean, refreshKey = 0) {
   const debounced = useDebounce(query.trim(), 300)
-  const [state, setState] = useState<{ loading: boolean; data: CombinedSearchResult | null }>({ loading: false, data: null })
+  const key = `${debounced}\u0000${includeDemo}\u0000${refreshKey}`
+  // Each answer remembers which search it belongs to, so stale answers are never shown.
+  const [answer, setAnswer] = useState<{ key: string; data: CombinedSearchResult | null } | null>(null)
+  const active = debounced.length >= MIN_QUERY_LENGTH
 
   useEffect(() => {
-    if (debounced.length < MIN_QUERY_LENGTH) {
-      setState({ loading: false, data: null })
-      return
-    }
+    if (!active) return
     const ctrl = new AbortController()
-    setState((s) => ({ ...s, loading: true }))
     searchMedicines(debounced, { includeDemo, signal: ctrl.signal })
-      .then((data) => !ctrl.signal.aborted && setState({ loading: false, data }))
-      .catch(() => !ctrl.signal.aborted && setState({ loading: false, data: null }))
+      .then((data) => !ctrl.signal.aborted && setAnswer({ key, data }))
+      .catch(() => !ctrl.signal.aborted && setAnswer({ key, data: null }))
     return () => ctrl.abort()
-  }, [debounced, includeDemo, refreshKey])
+  }, [active, debounced, includeDemo, key])
 
-  return { ...state, pending: query.trim() !== debounced }
+  const current = active && answer?.key === key ? answer.data : null
+  // Keep showing the previous results while the next ones load (no flicker).
+  const data = active ? (current ?? (answer?.data ?? null)) : null
+  return { data, loading: active && answer?.key !== key, pending: query.trim() !== debounced }
 }

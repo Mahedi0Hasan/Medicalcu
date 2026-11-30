@@ -17,6 +17,10 @@ export type BillAction =
   | { type: 'setSellUnits'; id: string; units: number | null }
   | { type: 'clear' }
   | { type: 'restore'; state: BillState }
+  /** Undo a row removal: put just that item back where it was. */
+  | { type: 'reinsert'; item: BillItem; index: number }
+  /** Undo "clear bill": bring the old rows back, keeping anything added since. */
+  | { type: 'unclear'; state: BillState }
   | { type: 'setDiscount'; value: string }
   | { type: 'load'; bill: Pick<Bill, 'items' | 'discountPercent'> }
 
@@ -57,6 +61,19 @@ export function billReducer(state: BillState, action: BillAction): BillState {
       return EMPTY_BILL
     case 'restore':
       return action.state
+    case 'reinsert': {
+      if (state.items.some((i) => i.id === action.item.id)) return state
+      const items = [...state.items]
+      items.splice(Math.min(action.index, items.length), 0, action.item)
+      return { ...state, items }
+    }
+    case 'unclear': {
+      const ids = new Set(state.items.map((i) => i.id))
+      return {
+        items: [...action.state.items.filter((i) => !ids.has(i.id)), ...state.items],
+        discountInput: state.discountInput || action.state.discountInput,
+      }
+    }
     case 'setDiscount':
       return { ...state, discountInput: action.value }
     case 'load':

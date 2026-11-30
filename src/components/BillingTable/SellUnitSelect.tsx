@@ -4,12 +4,6 @@ import type { BillItem } from '../../types'
 import { formatNumber, formatTaka } from '../../utils/money'
 import { bundlePricePaisa, SELL_OPTIONS, unitWord } from '../../utils/units'
 
-/** "10 tablets" / "১০ ট্যাবলেট", or the pack size when sold by the whole pack. */
-export function sellLabel(i: Pick<BillItem, 'sellUnits' | 'dosageForm' | 'packSize'>, lang: 'en' | 'bn', wholePack = 'Whole pack'): string {
-  if (i.sellUnits) return `${formatNumber(i.sellUnits, lang)} ${unitWord(i.dosageForm, lang, i.sellUnits)}`
-  return i.packSize || wholePack
-}
-
 export function SellUnitSelect({ item, onChange, label }: { item: BillItem; onChange: (units: number | null) => void; label: string }) {
   const { t, lang } = useSettings()
   if (!canSellByUnits(item)) return <span className="text-slate-600">{item.packSize || '—'}</span>

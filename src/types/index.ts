@@ -57,8 +57,10 @@ export interface BillTotals {
 
 export interface Bill extends BillTotals {
   id: string
-  /** Human-readable running number (#0001, #0002 …) per account/device. */
+  /** Human-readable running number per series. */
   invoiceNo?: number
+  /** 'A' = account series (#0001), 'D' = saved on a device while signed out (D-0001). */
+  invoiceSeries?: InvoiceSeries
   userId: string | null
   customerName?: string
   items: BillItem[]
@@ -68,6 +70,8 @@ export interface Bill extends BillTotals {
 }
 
 export type Lang = 'en' | 'bn'
+
+export type InvoiceSeries = 'A' | 'D'
 
 export interface SearchResponse {
   results: Medicine[]

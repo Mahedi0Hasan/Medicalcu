@@ -1,5 +1,5 @@
 import { DEMO_MEDICINES } from '../data/demoMedicines'
-import { searchCatalogDataset } from './catalogDataset'
+import { searchCatalogDataset } from './catalogClient'
 import { hasBangla, skeleton, transliterate } from '../utils/phonetic'
 import type { Medicine, SearchResponse } from '../types'
 import { uid } from '../utils/id'

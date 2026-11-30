@@ -5,7 +5,8 @@ import { formatTaka, lineSubtotal } from '../../utils/money'
 import { Card } from '../common/Card'
 import { SourceBadge } from '../common/SourceBadge'
 import { QuantityStepper } from './QuantityStepper'
-import { sellLabel, SellUnitSelect } from './SellUnitSelect'
+import { SellUnitSelect } from './SellUnitSelect'
+import { sellLabel } from '../../utils/sellLabel'
 
 interface Props {
   items: BillItem[]

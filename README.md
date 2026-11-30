@@ -18,9 +18,10 @@ React + TypeScript + Vite + Tailwind, Supabase (Postgres, Auth, Edge Functions),
 - **Exact money math**: integer paisa with a single half-up rounding step. The server recomputes and enforces the same totals.
 - **Bills**: save, history, search, view, delete, copy back to the calculator, print (Bangla supported), and PDF (Latin text only, see the note below).
 - **Bangla / English** interface with Bangla digits; opens in Bangla unless the browser is set to English. Search also accepts Bangla script and common misspellings ("নাপা", "secloo").
-- **Invoices:** running invoice numbers (#0001…), print, and PDF. The PDF is image-based whenever there is Bangla text, so Bangla renders correctly.
+- **Invoices:** running invoice numbers: #0001… for bills in an account, D-0001… for bills saved on a device while signed out. "Save & print" saves first, so the receipt always has its number. Receipts printed before saving are marked DRAFT. Print and PDF are also available. The PDF is image-based whenever there is Bangla text, so Bangla renders correctly.
 - **Accounts:** sign in, sign up, and reset a forgotten password. Bills saved while signed out stay on the device until the user taps "Add to my account", so other people's bills on a shared phone never end up in your account. Signing out removes that account's cached bills from the device.
-- **Undo** after removing a medicine or clearing the bill.
+- **Undo** after removing a medicine or clearing the bill. It restores only what was removed and keeps anything added since.
+- **Fast search on budget phones:** the catalogue is built and searched in a Web Worker, off the main thread.
 - **Offline**: the app shell is precached and saved bills are readable offline. Bills saved offline sync later, and the sync is idempotent.
 
 ## Run locally

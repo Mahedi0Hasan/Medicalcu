@@ -33,7 +33,9 @@ export function useBills() {
   }, [user, online, visible])
 
   useEffect(() => {
-    void refresh()
+    // Start the sync on the next task, so the effect itself never sets state synchronously.
+    const id = window.setTimeout(() => void refresh(), 0)
+    return () => window.clearTimeout(id)
   }, [refresh])
 
   const remove = useCallback(

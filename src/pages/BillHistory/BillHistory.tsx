@@ -95,7 +95,7 @@ export function BillHistory() {
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="font-semibold text-slate-900">{formatTaka(b.finalAmountPaisa, lang)}</p>
-                    {b.invoiceNo && <span className="text-xs font-medium text-slate-600">{formatInvoiceNo(b.invoiceNo)}</span>}
+                    {b.invoiceNo && <span className="text-xs font-medium text-slate-600">{formatInvoiceNo(b.invoiceNo, b.invoiceSeries)}</span>}
                     {b.discountPercent > 0 && <Pill tone="green">−{formatNumber(b.discountPercent, lang, 2)}%</Pill>}
                     {b.synced ? (
                       <span className="inline-flex items-center gap-1 text-[11px] text-brand-700"><Cloud className="h-3 w-3" />{t('synced')}</span>

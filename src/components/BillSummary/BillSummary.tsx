@@ -10,11 +10,12 @@ interface Props {
   customerName: string
   onCustomerName: (v: string) => void
   onSave: () => void
+  onSaveAndPrint: () => void
   onPrint: () => void
   onPdf: () => void
 }
 
-export function BillSummary({ totals, disabled, saving, customerName, onCustomerName, onSave, onPrint, onPdf }: Props) {
+export function BillSummary({ totals, disabled, saving, customerName, onCustomerName, onSave, onSaveAndPrint, onPrint, onPdf }: Props) {
   const { t, lang } = useSettings()
   return (
     <section className="overflow-hidden rounded-2xl bg-gradient-to-br from-brand-700 to-brand-900 text-white shadow-lg" aria-label={t('billSummary')}>
@@ -38,16 +39,26 @@ export function BillSummary({ totals, disabled, saving, customerName, onCustomer
           aria-label={t('customerName')}
           maxLength={80}
         />
-        <div className="grid grid-cols-2 gap-2">
-          <button type="button" onClick={onSave} disabled={disabled || saving} className="col-span-2 flex items-center justify-center gap-2 rounded-xl bg-white py-3 text-sm font-bold text-brand-700 transition hover:bg-brand-50 disabled:cursor-not-allowed disabled:opacity-50">
-            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} {t('saveBill')}
+        <div className="grid grid-cols-3 gap-2">
+          <button type="button" onClick={onSaveAndPrint} disabled={disabled || saving} className="col-span-3 flex items-center justify-center gap-2 rounded-xl bg-white py-3 text-sm font-bold text-brand-800 transition hover:bg-brand-50 disabled:cursor-not-allowed disabled:opacity-50">
+            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />} {t('saveAndPrint')}
           </button>
-          <button type="button" onClick={onPrint} disabled={disabled} className="flex items-center justify-center gap-2 rounded-xl bg-white/15 py-2.5 text-sm font-semibold ring-1 ring-white/25 transition hover:bg-white/25 disabled:opacity-40">
-            <Printer className="h-4 w-4" /> {t('printBill')}
-          </button>
-          <button type="button" onClick={onPdf} disabled={disabled} className="flex items-center justify-center gap-2 rounded-xl bg-white/15 py-2.5 text-sm font-semibold ring-1 ring-white/25 transition hover:bg-white/25 disabled:opacity-40">
-            <Download className="h-4 w-4" /> {t('downloadPdf')}
-          </button>
+          {[
+            { key: 'saveBill', label: t('saveOnly'), icon: Save, onClick: onSave, off: disabled || saving },
+            { key: 'print', label: t('printBill'), icon: Printer, onClick: onPrint, off: disabled },
+            { key: 'pdf', label: t('downloadPdf'), icon: Download, onClick: onPdf, off: disabled },
+          ].map(({ key, label, icon: Icon, onClick, off }) => (
+            <button
+              key={key}
+              type="button"
+              onClick={onClick}
+              disabled={off}
+              aria-label={key === 'saveBill' ? t('saveBill') : undefined}
+              className="flex items-center justify-center gap-1.5 rounded-xl bg-white/15 py-2.5 text-sm font-semibold ring-1 ring-white/25 transition hover:bg-white/25 disabled:opacity-40"
+            >
+              <Icon className="h-4 w-4" /> {label}
+            </button>
+          ))}
         </div>
       </div>
     </section>
