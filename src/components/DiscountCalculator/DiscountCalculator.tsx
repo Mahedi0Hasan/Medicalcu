@@ -40,7 +40,7 @@ export function DiscountCalculator({ value, error, totals, onChange }: Props) {
             key={p}
             type="button"
             onClick={() => onChange(p === 0 ? '' : String(p))}
-            className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${!error && totals.discountPercent === p ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
+            className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${!error && totals.discountPercent === p ? 'bg-brand-700 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}
           >
             {p}%
           </button>

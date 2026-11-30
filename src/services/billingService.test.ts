@@ -19,7 +19,7 @@ vi.mock('./supabase', () => {
       return { data: row, error: null }
     },
     from: () => ({
-      select: () => ({ order: () => ({ limit: async () => ({ data: db.bills, error: null }) }) }),
+      select: () => ({ order: () => ({ order: () => ({ range: async (from: number, to: number) => ({ data: db.bills.slice(from, to + 1), error: null }) }) }) }),
       delete: () => ({ eq: async (_c: string, id: string) => { db.bills = db.bills.filter((b) => b.id !== id); return { error: null } } }),
     }),
   }
@@ -27,7 +27,7 @@ vi.mock('./supabase', () => {
 })
 
 import {
-  buildBill, deleteLocalBill, fromDb, getLocalBill, listLocalBills, pushBill,
+  buildBill, claimDeviceBills, deleteLocalBill, fetchCloudBills, formatInvoiceNo, nextInvoiceNo, forgetAccountBills, fromDb, getLocalBill, listLocalBills, pushBill, visibleBills,
   saveLocalBill, searchBills, syncBills, toRpcPayload,
 } from './billingService'
 
@@ -86,8 +86,8 @@ describe('cloud mapping', () => {
     expect(back.finalAmountPaisa).toBe(bill.finalAmountPaisa)
     expect(back.items.map((i) => [i.name, i.unitPricePaisa, i.quantity])).toEqual([['DemoPara', 1000, 3], ['Custom Cream', 8550, 0.5]])
   })
-  it('syncs offline bills up and saved bills down', async () => {
-    const offline = buildBill(items, 0)
+  it("syncs the user's offline bills up and saved bills down", async () => {
+    const offline = buildBill(items, 0, { userId: 'user-1' })
     saveLocalBill(offline)
     const { bills, errors } = await syncBills('user-1')
     expect(errors).toEqual([])
@@ -97,13 +97,53 @@ describe('cloud mapping', () => {
     await syncBills('user-1')
     expect(db.bills).toHaveLength(1)
   })
+  it('never uploads bills saved while signed out unless the user claims them (shared phones)', async () => {
+    const anon = buildBill(items, 0) // saved without an account
+    saveLocalBill(anon)
+    await syncBills('user-1')
+    expect(db.bills).toHaveLength(0)
+    expect(getLocalBill(anon.id)?.userId).toBeNull()
+    const { moved } = await claimDeviceBills('user-1')
+    expect(moved).toBe(1)
+    expect(db.bills).toHaveLength(1)
+    expect(getLocalBill(anon.id)).toMatchObject({ userId: 'user-1', synced: true })
+  })
+  it("hides other accounts' bills and forgets an account's cached bills on sign-out", async () => {
+    const mine = await pushBill(buildBill(items, 0, { userId: 'user-1' }))
+    saveLocalBill(mine)
+    saveLocalBill({ ...buildBill(items, 0), userId: 'user-2', synced: false })
+    saveLocalBill(buildBill(items, 0))
+    expect(visibleBills(listLocalBills(), 'user-1')).toHaveLength(2)
+    expect(visibleBills(listLocalBills(), null)).toHaveLength(1)
+    forgetAccountBills('user-1')
+    expect(getLocalBill(mine.id)).toBeUndefined()
+  })
   it('keeps bills locally when the cloud save fails', async () => {
     db.failRpc = true
-    const bill = buildBill(items, 0)
+    const bill = buildBill(items, 0, { userId: 'user-1' })
     saveLocalBill(bill)
     const { errors } = await syncBills('user-1')
     expect(errors[0]).toMatch(/network down/)
     expect(getLocalBill(bill.id)?.synced).toBe(false)
+  })
+  it('numbers invoices sequentially and keeps how each row was sold through the cloud', async () => {
+    expect(nextInvoiceNo('user-1')).toBe(1)
+    expect(nextInvoiceNo('user-1')).toBe(2)
+    expect(nextInvoiceNo(null)).toBe(1) // separate series for signed-out use
+    expect(formatInvoiceNo(7)).toBe('#0007')
+    const sold = { ...items[0], packPricePaisa: 40000, unitsPerPack: 500, sellUnits: 10, dosageForm: 'Tablet', unitPricePaisa: 800 }
+    const bill = buildBill([sold], 0, { userId: 'user-1', invoiceNo: 3 })
+    const payload = toRpcPayload(bill)
+    expect(payload.p_invoice_no).toBe(3)
+    expect(payload.p_items[0]).toMatchObject({ pack_price_snapshot: 400, units_per_pack: 500, sell_units: 10, dosage_form_snapshot: 'Tablet', pack_size_snapshot: '10' })
+    await pushBill(bill)
+    const back = fromDb({ ...(db.bills[0] as object), invoice_no: 3 } as never)
+    expect(back.invoiceNo).toBe(3)
+    expect(back.items[0]).toMatchObject({ packPricePaisa: 40000, unitsPerPack: 500, sellUnits: 10, dosageForm: 'Tablet' })
+  })
+  it('fetches every page of cloud bills, not just the first 500', async () => {
+    db.bills = Array.from({ length: 1203 }, (_, n) => ({ id: `b${n}`, user_id: 'user-1', customer_name: null, subtotal: 1, discount_percent: 0, discount_amount: 0, final_amount: 1, created_at: '2026-11-01T00:00:00Z', bill_items: [] }))
+    expect(await fetchCloudBills()).toHaveLength(1203)
   })
   it('replays deletions made while offline', async () => {
     const bill = await pushBill(buildBill(items, 0))

@@ -1,5 +1,6 @@
 import { DEMO_MEDICINES } from '../data/demoMedicines'
 import { searchCatalogDataset } from './catalogDataset'
+import { hasBangla, skeleton, transliterate } from '../utils/phonetic'
 import type { Medicine, SearchResponse } from '../types'
 import { uid } from '../utils/id'
 import { KEYS, readJSON, writeJSON } from '../utils/storage'
@@ -45,10 +46,15 @@ const norm = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim()
 export function matchesQuery(m: Medicine, query: string): boolean {
   const hay = norm([m.brandName, m.genericName, m.strength, m.manufacturer, m.dosageForm].join(' '))
   const compactHay = hay.replace(/\s/g, '')
-  return norm(query)
-    .split(' ')
-    .filter(Boolean)
-    .every((tok) => hay.includes(tok) || compactHay.includes(tok))
+  const tokens = norm(hasBangla(query) ? transliterate(query) : query).split(' ').filter(Boolean)
+  if (tokens.every((tok) => hay.includes(tok) || compactHay.includes(tok))) return true
+  // Bangla / misspelt first word: compare consonant skeletons of brand and generic names.
+  const sk = skeleton(tokens[0] ?? '')
+  return (
+    sk.length >= 2 &&
+    (skeleton(m.brandName).startsWith(sk) || skeleton(m.genericName).startsWith(sk)) &&
+    tokens.slice(1).every((tok) => hay.includes(tok) || compactHay.includes(tok))
+  )
 }
 
 function rank(m: Medicine, q: string): number {
@@ -106,7 +112,7 @@ export interface SearchOptions {
   includeCatalog?: boolean
   /** Injected in tests. */
   remote?: (q: string, signal?: AbortSignal) => Promise<SearchResponse>
-  catalog?: (q: string) => Promise<Medicine[]>
+  catalog?: (q: string) => Promise<Medicine[] | { items: Medicine[]; total: number }>
   online?: boolean
 }
 
@@ -116,6 +122,8 @@ export interface CombinedSearchResult {
   remoteError: string | null
   /** Set when the offline catalogue could not be loaded. */
   catalogError?: string | null
+  /** Catalogue matches in total (the list shows at most 40). */
+  catalogTotal?: number
   notice?: string
 }
 
@@ -150,12 +158,12 @@ export async function searchMedicines(query: string, opts: SearchOptions): Promi
   const remoteFn = opts.remote ?? (isSupabaseConfigured && REMOTE_SEARCH_ENABLED && !remoteUnavailable ? searchRemote : null)
   const online = opts.online ?? (typeof navigator === 'undefined' ? true : navigator.onLine)
 
-  const catalogP: Promise<{ rows: Medicine[]; error: string | null }> =
+  const catalogP: Promise<{ rows: Medicine[]; total: number; error: string | null }> =
     opts.includeCatalog === false
-      ? Promise.resolve({ rows: [], error: null })
+      ? Promise.resolve({ rows: [], total: 0, error: null })
       : (opts.catalog ?? searchCatalogDataset)(q).then(
-          (rows) => ({ rows, error: null }),
-          (e) => ({ rows: [], error: e instanceof Error ? e.message : String(e) }),
+          (r) => (Array.isArray(r) ? { rows: r, total: r.length, error: null } : { rows: r.items, total: r.total, error: null }),
+          (e) => ({ rows: [], total: 0, error: e instanceof Error ? e.message : String(e) }),
         )
 
   let remote: SearchResponse | null = null
@@ -178,6 +186,7 @@ export async function searchMedicines(query: string, opts: SearchOptions): Promi
     remoteProvider: remote?.provider ?? null,
     remoteError,
     catalogError: catalog.error,
+    catalogTotal: catalog.total,
     notice: remote?.notice,
   }
 }

@@ -14,11 +14,11 @@ import { canSellByUnits, medicineToItem, useBill } from '../../hooks/useBill'
 import { sellLabel } from '../../components/BillingTable/SellUnitSelect'
 import { packPriceFromBundle } from '../../utils/units'
 import { usePrint } from '../../hooks/usePrint'
-import { buildBill, pushBill, saveLocalBill } from '../../services/billingService'
+import { buildBill, nextInvoiceNo, pushBill, saveLocalBill } from '../../services/billingService'
 import { saveManualMedicine } from '../../services/medicineApi'
 import { supabase } from '../../services/supabase'
 import type { BillItem, Medicine } from '../../types'
-import { downloadBillPdf } from '../../utils/pdf'
+import { downloadBill } from '../../utils/pdf'
 
 type ManualState = { prefill: Partial<MedicineFormValues> } | null
 
@@ -31,7 +31,7 @@ export function Dashboard() {
   const [customerName, setCustomerName] = useState('')
   const [saving, setSaving] = useState(false)
   const [searchRefresh, setSearchRefresh] = useState(0)
-  const { toast, show } = useToast()
+  const { toast, show, dismiss } = useToast()
   const { printData, print } = usePrint()
 
   const addedIds = useMemo(() => new Set(state.items.map((i) => i.medicineId).filter((x): x is string => !!x)), [state.items])
@@ -88,7 +88,7 @@ export function Dashboard() {
   const onSave = async () => {
     if (state.items.length === 0 || discountError) return
     setSaving(true)
-    const bill = buildBill(state.items, totals.discountPercent, { userId: user?.id ?? null, customerName })
+    const bill = buildBill(state.items, totals.discountPercent, { userId: user?.id ?? null, customerName, invoiceNo: nextInvoiceNo(user?.id ?? null) })
     saveLocalBill(bill)
     let msg = t('billSavedLocal')
     if (user && supabase && navigator.onLine) {
@@ -105,10 +105,11 @@ export function Dashboard() {
     setCustomerName('')
   }
 
-  const onPdf = () => downloadBillPdf(makePreview()).catch((e) => show(String(e), 'error'))
+  const onPdf = () => downloadBill(makePreview(), t, lang).catch((e) => show(String(e), 'error'))
 
   return (
     <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
+      <h1 className="sr-only">{t('pageCalculator')}</h1>
       <div className="min-w-0 space-y-5">
         <MedicineSearch addedIds={addedIds} onSelect={onSelect} onManual={(q) => setManual({ prefill: { brandName: q } })} refreshKey={searchRefresh} />
         <BillingTable
@@ -116,15 +117,22 @@ export function Dashboard() {
           onQuantity={(id, quantity) => dispatch({ type: 'update', id, patch: { quantity } })}
           onSellUnits={(id, units) => dispatch({ type: 'setSellUnits', id, units })}
           onEdit={setEditing}
-          onRemove={(id) => dispatch({ type: 'remove', id })}
-          onClear={() => dispatch({ type: 'clear' })}
+          onRemove={(id) => {
+            const before = state
+            dispatch({ type: 'remove', id })
+            show(t('itemRemoved'), 'ok', { label: t('undo'), onClick: () => dispatch({ type: 'restore', state: before }) })
+          }}
+          onClear={() => {
+            const before = state
+            dispatch({ type: 'clear' })
+            show(t('billCleared'), 'ok', { label: t('undo'), onClick: () => dispatch({ type: 'restore', state: before }) })
+          }}
         />
       </div>
       <aside className="min-w-0 space-y-5 lg:sticky lg:top-20 lg:self-start">
         <DiscountCalculator value={state.discountInput} error={discountError} totals={totals} onChange={(value) => dispatch({ type: 'setDiscount', value })} />
         <BillSummary
           totals={totals}
-          itemCount={state.items.length}
           disabled={state.items.length === 0 || discountError}
           saving={saving}
           customerName={customerName}
@@ -150,7 +158,7 @@ export function Dashboard() {
         )}
       </Modal>
       <PrintableBill bill={printData} />
-      <Toast toast={toast} />
+      <Toast toast={toast} onDismiss={dismiss} />
     </div>
   )
 }

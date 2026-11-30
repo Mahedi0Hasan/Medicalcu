@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { deleteCloudBill, deleteLocalBill, listLocalBills, syncBills } from '../services/billingService'
+import { claimDeviceBills, deleteCloudBill, deleteLocalBill, listLocalBills, syncBills, visibleBills } from '../services/billingService'
 import { supabase } from '../services/supabase'
 import type { Bill } from '../types'
 import { useAuth } from './auth'
@@ -10,7 +10,7 @@ export function useBills() {
   const { user } = useAuth()
   const online = useOnline()
   const visible = useCallback(
-    (all: Bill[]) => all.filter((b) => b.userId === null || b.userId === (user?.id ?? null) || !b.synced),
+    (all: Bill[]) => visibleBills(all, user?.id ?? null),
     [user],
   )
   const [bills, setBills] = useState<Bill[]>(() => visible(listLocalBills()))
@@ -54,5 +54,16 @@ export function useBills() {
     [online],
   )
 
-  return { bills, syncing, syncError, refresh, remove }
+  /** Bills on this device that belong to no account (saved while signed out). */
+  const deviceBillCount = user ? bills.filter((b) => b.userId === null).length : 0
+  const claimDevice = useCallback(async () => {
+    if (!user) return
+    setSyncing(true)
+    const { errors } = await claimDeviceBills(user.id)
+    setSyncing(false)
+    setSyncError(errors[0] ?? null)
+    await refresh()
+  }, [user, refresh])
+
+  return { bills, syncing, syncError, refresh, remove, deviceBillCount, claimDevice }
 }

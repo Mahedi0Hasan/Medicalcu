@@ -133,6 +133,34 @@ describe('database schema', () => {
     expect((await as(ALICE, () => db.query('select * from medicine_search_cache'))).rows).toHaveLength(0)
   })
 
+  it('stores invoice numbers and how each row was sold', async () => {
+    const { rows } = await as(ALICE, () => db.query<Record<string, string>>(
+      `select * from public.create_bill($1, null, 0, now(), $2::jsonb, 7)`,
+      ['aaaaaaaa-0000-0000-0000-000000000020', JSON.stringify([
+        { medicine_name_snapshot: 'Napa', unit_price_snapshot: 8, quantity: 3, price_source: 'catalog',
+          pack_size_snapshot: "500's pack", pack_price_snapshot: 400, units_per_pack: 500, sell_units: 10, dosage_form_snapshot: 'Tablet' },
+      ])]))
+    expect(rows[0]).toMatchObject({ invoice_no: 7, final_amount: '24.00' })
+    const items = await as(ALICE, () => db.query<Record<string, unknown>>(
+      `select pack_size_snapshot, pack_price_snapshot, units_per_pack, sell_units, dosage_form_snapshot from bill_items where bill_id = 'aaaaaaaa-0000-0000-0000-000000000020'`))
+    expect(items.rows).toEqual([{ pack_size_snapshot: "500's pack", pack_price_snapshot: '400.00', units_per_pack: 500, sell_units: 10, dosage_form_snapshot: 'Tablet' }])
+    await expect(as(ALICE, () => db.query(`select public.create_bill(gen_random_uuid(), null, 0, now(), '[{"medicine_name_snapshot":"x","unit_price_snapshot":1,"quantity":1}]'::jsonb, -1)`))).rejects.toThrow(/invoice_no/)
+  })
+
+  it('rate-limits live searches per user, and only the server can check the limit', async () => {
+    const results: boolean[] = []
+    for (let n = 0; n < 4; n++) {
+      const { rows } = await db.query<{ ok: boolean }>(`select public.medicine_search_allow($1, 3, 100) as ok`, [BOB])
+      results.push(rows[0].ok)
+    }
+    expect(results).toEqual([true, true, true, false]) // 4th call in the same minute is refused
+    // 5th search today with a daily cap of 5 is allowed, the 6th is refused
+    expect((await db.query<{ ok: boolean }>(`select public.medicine_search_allow($1, 100, 5) as ok`, [BOB])).rows[0].ok).toBe(true)
+    expect((await db.query<{ ok: boolean }>(`select public.medicine_search_allow($1, 100, 5) as ok`, [BOB])).rows[0].ok).toBe(false)
+    await expect(as(ALICE, () => db.query(`select public.medicine_search_allow('${ALICE}', 30, 1000)`))).rejects.toThrow(/permission denied/)
+    expect((await as(ALICE, () => db.query('select * from medicine_search_rate'))).rows).toHaveLength(0)
+  })
+
   it('loads the generated medicinedb seed into the medicines table', async () => {
     await db.exec(readFileSync(new URL('../seed/medicinedb.sql', import.meta.url), 'utf8'))
     const { rows } = await db.query<{ n: number; priced: number }>(`select count(*)::int as n, count(mrp)::int as priced from medicines where external_id like 'medicinedb:%'`)

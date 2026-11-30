@@ -124,6 +124,7 @@ describe('dashboard workflow', () => {
     await user.type(screen.getByRole('searchbox'), 'rahim')
     expect(screen.getAllByTestId('saved-bill')).toHaveLength(1)
     await user.click(screen.getAllByRole('button', { name: 'Delete' })[0])
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }))
     await waitFor(() => expect(screen.queryAllByTestId('saved-bill')).toHaveLength(0))
     expect(listLocalBills()).toHaveLength(0)
   })
@@ -166,6 +167,29 @@ describe('dashboard workflow', () => {
     expect(grandTotal()).toBe('৳20.00') // 2 × ৳10
     await user.selectOptions(select, 'pack')
     expect(grandTotal()).toBe('৳1,000.00') // pack price now ৳500 (৳10 per 10 × 50)
+  })
+
+  it('undoes a removed medicine and a cleared bill', async () => {
+    const { user } = renderApp()
+    await addDemo(user, 'demopara', /add demopara 500 mg/i)
+    await addDemo(user, 'democet', /add democet 10 mg/i)
+    await user.click(screen.getByRole('button', { name: 'Delete DemoPara 500 mg' }))
+    expect(screen.getAllByTestId('bill-row')).toHaveLength(1)
+    await user.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(screen.getAllByTestId('bill-row')).toHaveLength(2)
+    await user.click(screen.getByRole('button', { name: /clear bill/i }))
+    expect(screen.queryAllByTestId('bill-row')).toHaveLength(0)
+    await user.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(screen.getAllByTestId('bill-row')).toHaveLength(2)
+    expect(grandTotal()).toBe('৳35.00')
+  })
+
+  it('blocks print and PDF while the discount is invalid', async () => {
+    const { user } = renderApp()
+    await addDemo(user, 'demopara', /add demopara 500 mg/i)
+    await user.type(screen.getByTestId('discount-input'), '150')
+    expect(screen.getByRole('button', { name: /print/i })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /pdf/i })).toBeDisabled()
   })
 
   it('renders in Bangla with Bangla digits', async () => {

@@ -16,6 +16,7 @@ export type BillAction =
   | { type: 'remove'; id: string }
   | { type: 'setSellUnits'; id: string; units: number | null }
   | { type: 'clear' }
+  | { type: 'restore'; state: BillState }
   | { type: 'setDiscount'; value: string }
   | { type: 'load'; bill: Pick<Bill, 'items' | 'discountPercent'> }
 
@@ -54,6 +55,8 @@ export function billReducer(state: BillState, action: BillAction): BillState {
       return { ...state, items: state.items.filter((i) => i.id !== action.id) }
     case 'clear':
       return EMPTY_BILL
+    case 'restore':
+      return action.state
     case 'setDiscount':
       return { ...state, discountInput: action.value }
     case 'load':

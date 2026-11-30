@@ -23,4 +23,5 @@ export const KEYS = {
   manualMeds: 'mcbd.manualMedicines.v1',
   settings: 'mcbd.settings.v1',
   deletedBills: 'mcbd.deletedBills.v1',
+  invoiceCounter: 'mcbd.invoiceCounter.v1',
 } as const

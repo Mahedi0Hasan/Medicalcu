@@ -5,6 +5,7 @@ import { useMedicineSearch } from '../../hooks/useMedicineSearch'
 import { MIN_QUERY_LENGTH } from '../../services/medicineApi'
 import type { Medicine } from '../../types'
 import { Card } from '../common/Card'
+import { formatNumber } from '../../utils/money'
 import { MedicineList } from '../MedicineList/MedicineList'
 
 interface Props {
@@ -15,7 +16,7 @@ interface Props {
 }
 
 export function MedicineSearch({ addedIds, onSelect, onManual, refreshKey }: Props) {
-  const { t, showDemo } = useSettings()
+  const { t, lang, showDemo } = useSettings()
   const [query, setQuery] = useState('')
   const { loading, data, pending } = useMedicineSearch(query, showDemo, refreshKey)
   const tooShort = query.trim().length > 0 && query.trim().length < MIN_QUERY_LENGTH
@@ -46,7 +47,7 @@ export function MedicineSearch({ addedIds, onSelect, onManual, refreshKey }: Pro
         {busy ? (
           <Loader2 className="absolute right-3.5 top-1/2 h-5 w-5 -translate-y-1/2 animate-spin text-brand-600" aria-label={t('searching')} />
         ) : query ? (
-          <button type="button" className="absolute right-2 top-1/2 -translate-y-1/2 btn-icon" onClick={() => setQuery('')} aria-label="Clear">
+          <button type="button" className="absolute right-2 top-1/2 -translate-y-1/2 btn-icon" onClick={() => setQuery('')} aria-label={t('clearSearch')}>
             <X className="h-4 w-4" />
           </button>
         ) : null}
@@ -62,12 +63,19 @@ export function MedicineSearch({ addedIds, onSelect, onManual, refreshKey }: Pro
           )}
           {data.catalogError && (
             <p className="flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800" role="alert">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> {t('catalogError')}
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> {navigator.onLine ? t('catalogError') : t('catalogOfflineHint')}
             </p>
           )}
           {data.results.some((m) => m.source === 'catalog') && (
             <p className="flex items-start gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
               <Info className="mt-0.5 h-4 w-4 shrink-0" /> {t('providerNote')}
+            </p>
+          )}
+          {data.catalogTotal !== undefined && data.catalogTotal > data.results.filter((m) => m.source === 'catalog').length && (
+            <p className="text-xs text-slate-600" data-testid="showing-of">
+              {t('showingOf')
+                .replace('{shown}', formatNumber(data.results.filter((m) => m.source === 'catalog').length, lang))
+                .replace('{total}', formatNumber(data.catalogTotal, lang))}
             </p>
           )}
           {data.results.length > 0 ? (

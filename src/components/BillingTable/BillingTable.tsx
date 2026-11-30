@@ -35,7 +35,7 @@ export function BillingTable({ items, onQuantity, onSellUnits, onEdit, onRemove,
       icon={<ClipboardList className="h-4 w-4" />}
       actions={
         items.length > 0 && (
-          <button type="button" className="btn-ghost text-red-600 hover:bg-red-50" onClick={() => window.confirm(t('confirmClear')) && onClear()}>
+          <button type="button" className="btn-ghost text-red-600 hover:bg-red-50" onClick={onClear}>
             <Trash2 className="h-4 w-4" /> {t('clearBill')}
           </button>
         )
@@ -58,7 +58,7 @@ export function BillingTable({ items, onQuantity, onSellUnits, onEdit, onRemove,
                   <th className="px-2 py-2 text-right font-medium">{t('price')}</th>
                   <th className="px-2 py-2 text-center font-medium">{t('quantity')}</th>
                   <th className="px-2 py-2 text-right font-medium">{t('subtotal')}</th>
-                  <th className="px-5 py-2"><span className="sr-only">Actions</span></th>
+                  <th className="px-5 py-2"><span className="sr-only">{t('actions')}</span></th>
                 </tr>
               </thead>
               <tbody>

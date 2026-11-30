@@ -2,7 +2,6 @@ import type { Bill, BillItem, PriceSource } from '../types'
 import { isUuid, uid } from '../utils/id'
 import { computeTotals, lineSubtotal } from '../utils/money'
 import { KEYS, readJSON, writeJSON } from '../utils/storage'
-import { sellLabelEn } from '../utils/units'
 import { supabase } from './supabase'
 
 /* ------------------------------ construction ----------------------------- */
@@ -10,19 +9,41 @@ import { supabase } from './supabase'
 export function buildBill(
   items: BillItem[],
   discountPercent: number,
-  opts: { userId?: string | null; customerName?: string; now?: Date } = {},
+  opts: { userId?: string | null; customerName?: string; now?: Date; invoiceNo?: number } = {},
 ): Bill {
   if (items.length === 0) throw new Error('A bill needs at least one medicine')
   return {
     id: uid(),
     userId: opts.userId ?? null,
     customerName: opts.customerName?.trim() || undefined,
+    invoiceNo: opts.invoiceNo,
     // Snapshot the items: later price changes never alter a saved bill.
     items: items.map((i) => ({ ...i })),
     createdAt: (opts.now ?? new Date()).toISOString(),
     synced: false,
     ...computeTotals(items, discountPercent),
   }
+}
+
+/* ------------------------------ invoice numbers --------------------------- */
+
+/** "#0007" */
+export function formatInvoiceNo(n: number | undefined, fallbackId?: string): string {
+  if (n) return `#${String(n).padStart(4, '0')}`
+  return fallbackId ? `#${fallbackId.slice(0, 8).toUpperCase()}` : ''
+}
+
+/**
+ * Next running invoice number for this account (or for signed-out use on this device):
+ * one more than the highest number already used, so it continues after a sync too.
+ */
+export function nextInvoiceNo(userId: string | null): number {
+  const counters = readJSON<Record<string, number>>(KEYS.invoiceCounter, {})
+  const key = userId ?? 'device'
+  const fromBills = Math.max(0, ...listLocalBills().filter((b) => b.userId === userId).map((b) => b.invoiceNo ?? 0))
+  const next = Math.max(counters[key] ?? 0, fromBills) + 1
+  writeJSON(KEYS.invoiceCounter, { ...counters, [key]: next })
+  return next
 }
 
 /* ------------------------------ local store ------------------------------ */
@@ -63,6 +84,7 @@ export function searchBills(bills: Bill[], query: string): Bill[] {
       (b.finalAmountPaisa / 100).toFixed(2),
       (b.subtotalPaisa / 100).toFixed(2),
       b.createdAt.slice(0, 10),
+      b.invoiceNo ? `#${String(b.invoiceNo).padStart(4, '0')} ${b.invoiceNo}` : '',
       ...b.items.map((i) => `${i.name} ${i.genericName ?? ''} ${i.strength}`),
     ]
       .join(' ')
@@ -83,6 +105,10 @@ interface DbItem {
   generic_name_snapshot: string | null
   strength_snapshot: string | null
   pack_size_snapshot: string | null
+  pack_price_snapshot?: number | string | null
+  units_per_pack?: number | null
+  sell_units?: number | null
+  dosage_form_snapshot?: string | null
   unit_price_snapshot: number | string
   quantity: number | string
   price_source: string | null
@@ -97,6 +123,7 @@ interface DbBill {
   discount_amount: number | string
   final_amount: number | string
   created_at: string
+  invoice_no?: number | null
   bill_items: DbItem[]
 }
 
@@ -110,6 +137,7 @@ export function fromDb(row: DbBill): Bill {
     discountAmountPaisa: toPaisa(row.discount_amount),
     finalAmountPaisa: toPaisa(row.final_amount),
     createdAt: row.created_at,
+    invoiceNo: row.invoice_no ?? undefined,
     synced: true,
     items: [...(row.bill_items ?? [])]
       .sort((a, b) => a.position - b.position)
@@ -123,6 +151,11 @@ export function fromDb(row: DbBill): Bill {
         unitPricePaisa: toPaisa(i.unit_price_snapshot),
         quantity: Number(i.quantity),
         source: (i.price_source ?? 'manual') as PriceSource,
+        // Restore how the row was sold so the 10/20/30… choice still works after "copy to calculator".
+        dosageForm: i.dosage_form_snapshot ?? undefined,
+        packPricePaisa: i.pack_price_snapshot === null || i.pack_price_snapshot === undefined ? undefined : toPaisa(i.pack_price_snapshot),
+        unitsPerPack: i.units_per_pack ?? null,
+        sellUnits: i.sell_units ?? null,
       })),
   }
 }
@@ -134,14 +167,19 @@ export function toRpcPayload(bill: Bill) {
     p_customer_name: bill.customerName ?? null,
     p_discount_percent: bill.discountPercent,
     p_created_at: bill.createdAt,
+    p_invoice_no: bill.invoiceNo ?? null,
     p_items: bill.items.map((i, position) => ({
       // Only catalogue/Oushodh medicines have a row in `medicines` (the RPC re-checks this).
       medicine_id: (i.source === 'catalog' || i.source === 'oushodh') && isUuid(i.medicineId) ? i.medicineId : null,
       medicine_name_snapshot: i.name,
       generic_name_snapshot: i.genericName ?? null,
       strength_snapshot: i.strength || null,
-      // What one quantity meant: "10 tablets" or the whole pack size.
-      pack_size_snapshot: sellLabelEn(i) || null,
+      pack_size_snapshot: i.packSize || null,
+      // How one quantity was sold: whole pack (sell_units null) or N tablets of a pack.
+      pack_price_snapshot: i.packPricePaisa === undefined ? null : toTaka(i.packPricePaisa),
+      units_per_pack: i.unitsPerPack ?? null,
+      sell_units: i.sellUnits ?? null,
+      dosage_form_snapshot: i.dosageForm ?? null,
       unit_price_snapshot: toTaka(i.unitPricePaisa),
       quantity: i.quantity,
       subtotal: toTaka(lineSubtotal(i.unitPricePaisa, i.quantity)),
@@ -162,15 +200,25 @@ export async function pushBill(bill: Bill): Promise<Bill> {
   return { ...bill, userId: (data as { user_id: string }).user_id, synced: true }
 }
 
+const PAGE = 500
+const MAX_BILLS = 20_000
+
+/** Every bill of the signed-in account, newest first, fetched page by page. */
 export async function fetchCloudBills(): Promise<Bill[]> {
   if (!supabase) return []
-  const { data, error } = await supabase
-    .from('bills')
-    .select('id,user_id,customer_name,subtotal,discount_percent,discount_amount,final_amount,created_at,bill_items(*)')
-    .order('created_at', { ascending: false })
-    .limit(500)
-  if (error) throw new Error(error.message)
-  return (data as DbBill[]).map(fromDb)
+  const out: Bill[] = []
+  for (let from = 0; from < MAX_BILLS; from += PAGE) {
+    const { data, error } = await supabase
+      .from('bills')
+      .select('id,user_id,customer_name,subtotal,discount_percent,discount_amount,final_amount,created_at,invoice_no,bill_items(*)')
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: true })
+      .range(from, from + PAGE - 1)
+    if (error) throw new Error(error.message)
+    out.push(...(data as DbBill[]).map(fromDb))
+    if (data.length < PAGE) break
+  }
+  return out
 }
 
 export async function deleteCloudBill(id: string): Promise<void> {
@@ -179,11 +227,23 @@ export async function deleteCloudBill(id: string): Promise<void> {
   if (error) throw new Error(error.message)
 }
 
+/** Bills a given viewer may see on this device: their own, plus bills saved without an account. */
+export function visibleBills(all: Bill[], userId: string | null): Bill[] {
+  return all.filter((b) => b.userId === null || b.userId === userId)
+}
+
+/** Bills saved on this device while signed out (they belong to no account yet). */
+export function deviceOnlyBills(): Bill[] {
+  return listLocalBills().filter((b) => b.userId === null)
+}
+
 /**
  * Two-way sync for a signed-in user:
  *  1. replay deletions made offline,
- *  2. upload bills saved offline (idempotent: bill ids are client-generated UUIDs),
+ *  2. upload THIS user's bills that were saved offline (idempotent: ids are client UUIDs),
  *  3. download the account's bills and keep a local copy for offline viewing.
+ * Bills saved while signed out are never uploaded automatically: on a shared phone they
+ * may belong to someone else. `claimDeviceBills` uploads them only when the user asks.
  */
 export async function syncBills(userId: string): Promise<{ bills: Bill[]; errors: string[] }> {
   const errors: string[] = []
@@ -199,9 +259,9 @@ export async function syncBills(userId: string): Promise<{ bills: Bill[]; errors
   }
   writeJSON(KEYS.deletedBills, remaining)
 
-  for (const bill of listLocalBills().filter((b) => !b.synced && (b.userId === null || b.userId === userId))) {
+  for (const bill of listLocalBills().filter((b) => !b.synced && b.userId === userId)) {
     try {
-      saveLocalBill(await pushBill({ ...bill, userId }))
+      saveLocalBill(await pushBill(bill))
     } catch (e) {
       errors.push(String(e))
     }
@@ -212,5 +272,27 @@ export async function syncBills(userId: string): Promise<{ bills: Bill[]; errors
   // Keep unsynced local bills, plus bills of other accounts used on this device.
   const keep = listLocalBills().filter((b) => !cloudIds.has(b.id) && (!b.synced || b.userId !== userId))
   writeLocalBills([...cloud, ...keep])
-  return { bills: listLocalBills().filter((b) => b.userId === userId || b.userId === null), errors }
+  return { bills: visibleBills(listLocalBills(), userId), errors }
+}
+
+/** Explicitly move bills saved while signed out into the signed-in account. */
+export async function claimDeviceBills(userId: string, ids?: string[]): Promise<{ moved: number; errors: string[] }> {
+  const errors: string[] = []
+  let moved = 0
+  for (const bill of deviceOnlyBills().filter((b) => !ids || ids.includes(b.id))) {
+    const owned = { ...bill, userId }
+    saveLocalBill(owned)
+    try {
+      saveLocalBill(await pushBill(owned))
+      moved++
+    } catch (e) {
+      errors.push(String(e)) // stays as an unsynced bill of this user; next sync retries
+    }
+  }
+  return { moved, errors }
+}
+
+/** On sign-out, drop the cached copies of that account's synced bills from this device. */
+export function forgetAccountBills(userId: string): void {
+  writeLocalBills(listLocalBills().filter((b) => !(b.userId === userId && b.synced)))
 }

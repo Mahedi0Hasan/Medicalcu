@@ -4,8 +4,10 @@ import type { Lang } from '../types'
 import { KEYS, readJSON, writeJSON } from '../utils/storage'
 import { SettingsContext, type Settings } from './settings'
 
+// Bangla first: the app is for Bangladesh. A browser set to English still starts in English.
+const browserLang = (typeof navigator !== 'undefined' ? navigator.language : 'bn').toLowerCase()
 // Demo data is off by default now that a real (dated) catalogue is bundled.
-const DEFAULTS: Settings = { lang: 'en', showDemo: false }
+const DEFAULTS: Settings = { lang: browserLang.startsWith('en') && !browserLang.endsWith('-bd') ? 'en' : 'bn', showDemo: false }
 
 export function SettingsProvider({ children, initial }: { children: ReactNode; initial?: Partial<Settings> }) {
   const [settings, setSettings] = useState<Settings>(() => ({

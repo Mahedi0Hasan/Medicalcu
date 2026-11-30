@@ -57,6 +57,8 @@ export interface BillTotals {
 
 export interface Bill extends BillTotals {
   id: string
+  /** Human-readable running number (#0001, #0002 …) per account/device. */
+  invoiceNo?: number
   userId: string | null
   customerName?: string
   items: BillItem[]

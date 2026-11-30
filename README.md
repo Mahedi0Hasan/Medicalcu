@@ -17,7 +17,10 @@ React + TypeScript + Vite + Tailwind, Supabase (Postgres, Auth, Edge Functions),
 - **Discount**: 0–100 % with up to 2 decimals, quick presets, instant recalculation. Invalid input is flagged and blocks saving.
 - **Exact money math**: integer paisa with a single half-up rounding step. The server recomputes and enforces the same totals.
 - **Bills**: save, history, search, view, delete, copy back to the calculator, print (Bangla supported), and PDF (Latin text only, see the note below).
-- **Bangla / English** interface with Bangla digits.
+- **Bangla / English** interface with Bangla digits; opens in Bangla unless the browser is set to English. Search also accepts Bangla script and common misspellings ("নাপা", "secloo").
+- **Invoices:** running invoice numbers (#0001…), print, and PDF. The PDF is image-based whenever there is Bangla text, so Bangla renders correctly.
+- **Accounts:** sign in, sign up, and reset a forgotten password. Bills saved while signed out stay on the device until the user taps "Add to my account", so other people's bills on a shared phone never end up in your account. Signing out removes that account's cached bills from the device.
+- **Undo** after removing a medicine or clearing the bill.
 - **Offline**: the app shell is precached and saved bills are readable offline. Bills saved offline sync later, and the sync is idempotent.
 
 ## Run locally
@@ -55,6 +58,8 @@ To turn on live prices:
 1. Get an active plan and create a key (it starts with `oush_`) at https://app.oushodh.dev. Without an active plan, the API answers `403 plan_expired`.
 2. Supabase dashboard → Edge Functions → Secrets → add `OUSHODH_API_KEY`.
 3. Live search is used only for **signed-in** users, which protects the monthly quota. Results are cached for 6 h, fall back to a stale cache for up to 7 days (flagged in the UI), and then to the bundled catalogue.
+
+The function only accepts the app's own origins (override with the `ALLOWED_ORIGINS` secret). Each user may run 30 searches a minute and 1000 a day (`SEARCH_LIMIT_PER_MINUTE`, `SEARCH_LIMIT_PER_DAY`), which protects the Oushodh quota.
 
 Deploy or update the function with `npx supabase functions deploy medicine-search`. `VITE_ENABLE_REMOTE_SEARCH=true` makes the app call it.
 

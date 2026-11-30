@@ -42,7 +42,7 @@ export function Header() {
           <div className="ml-auto flex items-center gap-2">
             {!online && (
               <span className="flex items-center gap-1 rounded-full bg-amber-50 px-2 py-1 text-xs font-medium text-amber-800" title={t('offline')}>
-                <WifiOff className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Offline</span>
+                <WifiOff className="h-3.5 w-3.5" /> <span className="hidden sm:inline">{t('offlineShort')}</span>
               </span>
             )}
             <div className="flex rounded-lg bg-slate-100 p-0.5 text-xs font-semibold" role="group" aria-label={t('language')}>
@@ -52,7 +52,7 @@ export function Header() {
                   type="button"
                   onClick={() => setLang(l)}
                   aria-pressed={lang === l}
-                  className={`rounded-md px-2.5 py-1.5 transition ${lang === l ? 'bg-white text-brand-700 shadow-sm' : 'text-slate-500'}`}
+                  className={`rounded-md px-2.5 py-1.5 transition ${lang === l ? 'bg-white text-brand-700 shadow-sm' : 'text-slate-600'}`}
                 >
                   {l === 'en' ? 'EN' : 'বাং'}
                 </button>
@@ -73,7 +73,7 @@ export function Header() {
             to={to}
             end={to === '/'}
             className={({ isActive }) =>
-              `flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium ${isActive ? 'text-brand-700' : 'text-slate-500'}`
+              `flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium ${isActive ? 'text-brand-700' : 'text-slate-600'}`
             }
           >
             <Icon className="h-5 w-5" />

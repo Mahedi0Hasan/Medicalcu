@@ -1,9 +1,31 @@
 import type { Bill } from '../types'
 import { formatTaka, lineSubtotal } from './money'
+import { formatInvoiceNo } from '../services/billingService'
+import type { StringKey } from '../i18n/strings'
+import type { Lang } from '../types'
 import { sellLabelEn } from './units'
 
 type PdfBill = Pick<Bill, 'items' | 'subtotalPaisa' | 'discountPercent' | 'discountAmountPaisa' | 'finalAmountPaisa' | 'createdAt'> &
-  Partial<Pick<Bill, 'id' | 'customerName'>>
+  Partial<Pick<Bill, 'id' | 'customerName' | 'invoiceNo'>>
+
+const NON_LATIN = /[^\x20-\x7E]/
+
+export function pdfFileName(createdAt: string): string {
+  return `medicalcu-bill-${new Date(createdAt).toISOString().slice(0, 16).replace(/[:T]/g, '-')}.pdf`
+}
+
+/**
+ * Bangla interface, or any Bangla/other non-Latin text in the bill → image-based PDF
+ * (correct Bangla). Otherwise a smaller, selectable text PDF.
+ */
+export async function downloadBill(bill: PdfBill, t: (k: StringKey) => string, lang: Lang): Promise<void> {
+  const text = [bill.customerName ?? '', ...bill.items.map((i) => `${i.name} ${i.strength} ${i.packSize}`)].join(' ')
+  if (lang === 'bn' || NON_LATIN.test(text)) {
+    const { downloadBillPdfImage } = await import('./pdfImage')
+    return downloadBillPdfImage(bill, t, lang, pdfFileName(bill.createdAt))
+  }
+  return downloadBillPdf(bill)
+}
 
 /**
  * jsPDF's built-in fonts only cover Latin text, so the PDF uses English labels
@@ -35,7 +57,7 @@ export async function downloadBillPdf(bill: PdfBill): Promise<void> {
   doc.rect(0, 0, w, 64, 'F')
   doc.setTextColor(255)
   doc.setFont('helvetica', 'bold').setFontSize(18).text('Medicalcu', 40, 40)
-  doc.setFont('helvetica', 'normal').setFontSize(10).text(`Invoice${bill.id ? ` #${bill.id.slice(0, 8).toUpperCase()}` : ''}`, w - 40, 32, { align: 'right' })
+  doc.setFont('helvetica', 'normal').setFontSize(10).text(`Invoice ${formatInvoiceNo(bill.invoiceNo, bill.id)}`.trim(), w - 40, 32, { align: 'right' })
   doc.text(stamp, w - 40, 46, { align: 'right' })
 
   doc.setTextColor(30)
@@ -81,6 +103,5 @@ export async function downloadBillPdf(bill: PdfBill): Promise<void> {
   doc.setFont('helvetica', 'normal').setFontSize(8).setTextColor(120)
   doc.text('Prices as listed by their source. Confirm with the pharmacy before dispensing.', w / 2, doc.internal.pageSize.getHeight() - 30, { align: 'center' })
 
-  const fileDate = created.toISOString().slice(0, 16).replace(/[:T]/g, '-')
-  doc.save(`medicalcu-bill-${fileDate}.pdf`)
+  doc.save(pdfFileName(bill.createdAt))
 }

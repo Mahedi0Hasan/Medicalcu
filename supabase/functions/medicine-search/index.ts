@@ -1,11 +1,15 @@
 // Supabase Edge Function: medicine-search
 // POST { q: string } → { results: Medicine[], provider: 'oushodh' | 'catalog', notice?: string }
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { createOushodhProvider, readOushodhConfig } from '../_shared/oushodh.ts'
-import { normalizeQuery, searchMedicines } from '../_shared/search.ts'
-import type { MedicineDTO, ProviderMedicine, Store } from '../_shared/types.ts'
+import { createOushodhProvider, readOushodhConfig } from './_shared/oushodh.ts'
+import { normalizeQuery, searchMedicines } from './_shared/search.ts'
+import type { MedicineDTO, ProviderMedicine, Store } from './_shared/types.ts'
 
-const ALLOWED_ORIGINS = (Deno.env.get('ALLOWED_ORIGINS') ?? '*').split(',').map((s) => s.trim())
+// Only the app's own sites may call this from a browser. Override with the ALLOWED_ORIGINS secret.
+const DEFAULT_ORIGINS = 'https://medicalcu.vercel.app,https://medicine-calculator-bd.vercel.app,http://localhost:5173,http://localhost:4173'
+const ALLOWED_ORIGINS = (Deno.env.get('ALLOWED_ORIGINS') || DEFAULT_ORIGINS).split(',').map((s) => s.trim()).filter(Boolean)
+const PER_MINUTE = Number(Deno.env.get('SEARCH_LIMIT_PER_MINUTE') || 30)
+const PER_DAY = Number(Deno.env.get('SEARCH_LIMIT_PER_DAY') || 1000)
 
 function cors(req: Request): Record<string, string> {
   const origin = req.headers.get('origin') ?? ''
@@ -89,6 +93,16 @@ Deno.serve(async (req) => {
   }
   const query = normalizeQuery(body.q)
   if (!query) return new Response(JSON.stringify({ error: 'query must be 2–100 characters' }), { status: 400, headers })
+
+  // Per-user limit (the gateway already verified the JWT; read the user id from it).
+  const token = (req.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '')
+  const { data: who } = await admin.auth.getUser(token)
+  if (!who?.user) return new Response(JSON.stringify({ error: 'sign_in_required' }), { status: 401, headers })
+  const { data: allowed, error: limitErr } = await admin.rpc('medicine_search_allow', { p_user: who.user.id, p_per_minute: PER_MINUTE, p_per_day: PER_DAY })
+  if (limitErr) console.error('rate limit check failed', limitErr)
+  else if (allowed === false) {
+    return new Response(JSON.stringify({ error: 'rate_limited' }), { status: 429, headers: { ...headers, 'Retry-After': '60' } })
+  }
 
   try {
     const result = await searchMedicines(query, { store, provider, log: console.error })

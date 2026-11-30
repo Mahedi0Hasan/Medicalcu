@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { buildCatalog, loadCatalog, resetCatalogCache, searchCatalog, type Catalog } from './catalogDataset'
+import { buildCatalog, loadCatalog, resetCatalogCache, searchCatalog, searchCatalogHits, type Catalog } from './catalogDataset'
 
 const file = JSON.parse(readFileSync(resolve(process.cwd(), 'public/data/medicines-catalog.json'), 'utf8'))
 let cat: Catalog
@@ -26,7 +26,11 @@ describe('bundled medicinedb catalogue', () => {
   it('searches by brand, generic, strength and manufacturer', () => {
     expect(searchCatalog(cat, 'seclo')[0].brandName).toBe('Seclo')
     expect(searchCatalog(cat, 'omeprazole', 200).some((m) => m.brandName === 'Seclo')).toBe(true)
-    expect(searchCatalog(cat, 'square omeprazole 40mg', 200).every((m) => /square/i.test(m.manufacturer) && /40\s?mg/i.test(m.strength))).toBe(true)
+    // Exact matches (all words present) come first; tolerant "sounds-like" matches only after them.
+    const sq = searchCatalogHits(cat, 'square omeprazole 40mg', 200).items
+    const exactCount = sq.filter((m) => /square/i.test(m.manufacturer)).length
+    expect(exactCount).toBeGreaterThan(0)
+    expect(sq.slice(0, exactCount).every((m) => /square/i.test(m.manufacturer) && /40\s?mg/i.test(m.strength))).toBe(true)
     expect(searchCatalog(cat, 'zzzz-not-a-medicine')).toEqual([])
   })
   it('ranks exact and prefix brand matches first and limits results', () => {
@@ -37,6 +41,22 @@ describe('bundled medicinedb catalogue', () => {
   it('turns missing or ambiguous prices into "not listed" instead of guessing', () => {
     const durogesic = searchCatalog(cat, 'durogesic 50mcg')[0]
     expect(durogesic.pricePaisa).toBeNull() // source value "5456,50" is ambiguous
+  })
+  it('finds medicines typed in Bangla or misspelt', () => {
+    expect(searchCatalog(cat, 'নাপা', 5)[0].brandName).toBe('Napa')
+    expect(searchCatalog(cat, 'সেকলো ২০', 5).some((m) => m.brandName === 'Seclo' && m.strength === '20mg')).toBe(true)
+    expect(searchCatalog(cat, 'secloo', 5).some((m) => m.brandName === 'Seclo')).toBe(true)
+    expect(searchCatalog(cat, 'প্যারাসিটামল', 50).some((m) => m.genericName === 'Paracetamol')).toBe(true)
+  })
+  it('reports how many matched beyond the display limit', () => {
+    const r = searchCatalogHits(cat, 'paracetamol', 40)
+    expect(r.items).toHaveLength(40)
+    expect(r.total).toBeGreaterThan(40)
+  })
+  it('stays fast enough for every keystroke', () => {
+    const t = performance.now()
+    for (const q of ['na', 'nap', 'napa', 'নাপা', 'secloo', 'omeprazole 20']) searchCatalogHits(cat, q)
+    expect((performance.now() - t) / 6).toBeLessThan(60)
   })
   it('rejects malformed files', () => {
     expect(() => buildCatalog({} as never)).toThrow()
