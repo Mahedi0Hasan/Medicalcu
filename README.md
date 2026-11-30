@@ -1,4 +1,6 @@
-# Medicine Calculator BD
+# Medicalcu
+
+_Medicine price search, billing and discount calculator for Bangladesh (formerly "Medicine Calculator BD")._
 
 Medicine price search, billing and percentage-discount calculator for Bangladesh (৳ BDT).
 React + TypeScript + Vite + Tailwind, Supabase (Postgres, Auth, Edge Functions), installable PWA, ready for Capacitor (Android).

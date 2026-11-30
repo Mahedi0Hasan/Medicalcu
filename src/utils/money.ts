@@ -1,5 +1,5 @@
 /**
- * Money and quantity arithmetic for Medicine Calculator BD.
+ * Money and quantity arithmetic for Medicalcu.
  *
  * All amounts are integers in paisa (1 ৳ = 100 paisa). Quantities are kept to
  * 3 decimal places and discount percentages to 2, then the math is done in

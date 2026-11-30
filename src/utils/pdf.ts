@@ -34,7 +34,7 @@ export async function downloadBillPdf(bill: PdfBill): Promise<void> {
   doc.setFillColor(3, 152, 85)
   doc.rect(0, 0, w, 64, 'F')
   doc.setTextColor(255)
-  doc.setFont('helvetica', 'bold').setFontSize(18).text('Medicine Calculator BD', 40, 40)
+  doc.setFont('helvetica', 'bold').setFontSize(18).text('Medicalcu', 40, 40)
   doc.setFont('helvetica', 'normal').setFontSize(10).text(`Invoice${bill.id ? ` #${bill.id.slice(0, 8).toUpperCase()}` : ''}`, w - 40, 32, { align: 'right' })
   doc.text(stamp, w - 40, 46, { align: 'right' })
 
@@ -82,5 +82,5 @@ export async function downloadBillPdf(bill: PdfBill): Promise<void> {
   doc.text('Prices as listed by their source. Confirm with the pharmacy before dispensing.', w / 2, doc.internal.pageSize.getHeight() - 30, { align: 'center' })
 
   const fileDate = created.toISOString().slice(0, 16).replace(/[:T]/g, '-')
-  doc.save(`medicine-bill-${fileDate}.pdf`)
+  doc.save(`medicalcu-bill-${fileDate}.pdf`)
 }
