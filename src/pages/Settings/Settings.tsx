@@ -75,7 +75,15 @@ export function Settings() {
           </span>
           <input type="checkbox" role="switch" className="mt-1 h-5 w-9 cursor-pointer appearance-none rounded-full bg-slate-300 transition before:block before:h-4 before:w-4 before:translate-x-0.5 before:rounded-full before:bg-white before:transition checked:bg-brand-600 checked:before:translate-x-[18px]" checked={showDemo} onChange={(e) => setShowDemo(e.target.checked)} aria-label={t('demoData')} />
         </label>
-        <p className="mt-4 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">{t('providerNote')}</p>
+        <div className="mt-4 rounded-lg bg-slate-50 px-3 py-3 text-xs text-slate-600">
+          <p className="font-semibold text-slate-800">{t('datasetTitle')}</p>
+          <p className="mt-1">{t('datasetText')}</p>
+          <p className="mt-2">
+            <a className="font-medium text-brand-700 underline" href="https://github.com/WSAyan/medicinedb" target="_blank" rel="noreferrer">medicinedb</a>
+            {' · '}
+            <a className="font-medium text-brand-700 underline" href="/data/medicinedb-LICENSE.txt" target="_blank" rel="noreferrer">{t('datasetLicense')} (MIT)</a>
+          </p>
+        </div>
       </Card>
 
       <AccountCard />

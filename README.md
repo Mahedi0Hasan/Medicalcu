@@ -6,7 +6,10 @@ React + TypeScript + Vite + Tailwind, Supabase (Postgres, Auth, Edge Functions),
 ## Features
 - **Search** by brand, generic, strength or manufacturer (multi-word, e.g. `para 500`). Every result shows its price **source**, last-updated date, and a cached/stale flag.
 - **Manual entry** for any medicine. You can tick a box to remember it on the device so it shows up in later searches.
-- **Demo data**: 10 *fictional* "Demo…" medicines with placeholder prices, labelled **"DEMO – not a real price"** everywhere, including on print and PDF. You can switch them off in Settings.
+- **Medicine catalogue (built in, works offline):** 17,586 Bangladeshi brands with generic name, manufacturer, strength, dosage form, pack size and listed price per pack. The data comes from the open [medicinedb](https://github.com/WSAyan/medicinedb) dataset (MIT licence, © 2021 Wahid Sadique Ayan; licence text in `public/data/medicinedb-LICENSE.txt`).
+  - **The dataset was last updated on 29 Sep 2021.** Every catalogue price is labelled "Dataset 2021" and "Price may be outdated". Confirm the current MRP before you bill; a price can be corrected with the row's Edit button.
+  - 3,188 entries have no usable price in the source (missing, or ambiguous like `5456,50`). These show "Price not listed" and open the manual form when added, so nothing is guessed.
+- **Demo data:** 10 *fictional* "Demo…" medicines, off by default. When switched on in Settings, they are labelled "DEMO – not a real price" everywhere.
 - **Billing**: unlimited rows, quantity stepper, decimal quantities (e.g. 0.5 strip), edit, delete, clear. The current bill is saved automatically.
 - **Discount**: 0–100 % with up to 2 decimals, quick presets, instant recalculation. Invalid input is flagged and blocks saving.
 - **Exact money math**: integer paisa with a single half-up rounding step. The server recomputes and enforces the same totals.
@@ -33,6 +36,14 @@ If no Supabase variables are set, the app runs in **local-only mode**: search co
 3. Deploy the search function: `npx supabase functions deploy medicine-search`.
 4. Put `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in `.env.local` (and in Vercel).
 5. Enable Email auth (Authentication → Providers) so users can sign in and sync bills.
+
+## Medicine catalogue: refresh / Supabase seed
+```bash
+git clone --depth 1 https://github.com/WSAyan/medicinedb /tmp/medicinedb
+npm run import:medicinedb -- /tmp/medicinedb   # regenerates public/data/medicines-catalog.json + supabase/seed/medicinedb.sql
+npx supabase db execute --file supabase/seed/medicinedb.sql   # optional: load the same rows into Supabase (re-runnable, upserts)
+```
+The app searches the offline catalogue first, and it works without Supabase. Once the seed is loaded, the `medicine-search` Edge Function also searches it server-side, and duplicate results are merged. To use newer prices, replace this file with a newer verified source in the same format.
 
 ## Oushodh API integration — status
 The Oushodh docs (https://oushodh.dev/docs) were **not reachable from the build environment**, so no endpoint, auth header or response field has been assumed. The Edge Function adapter (`supabase/functions/_shared/oushodh.ts`) is configuration-driven and **stays disabled** until these secrets are set from the official docs:

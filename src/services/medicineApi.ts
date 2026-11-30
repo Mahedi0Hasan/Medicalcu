@@ -1,4 +1,5 @@
 import { DEMO_MEDICINES } from '../data/demoMedicines'
+import { searchCatalogDataset } from './catalogDataset'
 import type { Medicine, SearchResponse } from '../types'
 import { uid } from '../utils/id'
 import { KEYS, readJSON, writeJSON } from '../utils/storage'
@@ -94,8 +95,11 @@ export function parseSearchResponse(data: unknown): SearchResponse {
 export interface SearchOptions {
   includeDemo: boolean
   signal?: AbortSignal
+  /** Search the bundled offline catalogue (default true). */
+  includeCatalog?: boolean
   /** Injected in tests. */
   remote?: (q: string, signal?: AbortSignal) => Promise<SearchResponse>
+  catalog?: (q: string) => Promise<Medicine[]>
   online?: boolean
 }
 
@@ -103,7 +107,27 @@ export interface CombinedSearchResult {
   results: Medicine[]
   remoteProvider: SearchResponse['provider'] | null
   remoteError: string | null
+  /** Set when the offline catalogue could not be loaded. */
+  catalogError?: string | null
   notice?: string
+}
+
+/** Same medicine from two sources (e.g. Supabase seed and the offline file) → keep the first. */
+const dedupeKey = (m: Medicine) =>
+  [m.brandName, m.strength, m.dosageForm, m.packSize, m.manufacturer].join('|').toLowerCase().replace(/\s+/g, ' ')
+
+function merge(...lists: Medicine[][]): Medicine[] {
+  const ids = new Set<string>()
+  const keys = new Set<string>()
+  const out: Medicine[] = []
+  for (const m of lists.flat()) {
+    const k = dedupeKey(m)
+    if (ids.has(m.id) || keys.has(k)) continue
+    ids.add(m.id)
+    keys.add(k)
+    out.push(m)
+  }
+  return out
 }
 
 /**
@@ -114,24 +138,36 @@ export interface CombinedSearchResult {
 export async function searchMedicines(query: string, opts: SearchOptions): Promise<CombinedSearchResult> {
   const q = query.trim()
   if (q.length < MIN_QUERY_LENGTH) return { results: [], remoteProvider: null, remoteError: null }
-  const local = searchLocal(q, opts.includeDemo)
+  const manual = listManualMedicines().filter((m) => matchesQuery(m, q))
+  const demo = opts.includeDemo ? searchLocal(q, true).filter((m) => m.source === 'demo') : []
   const remoteFn = opts.remote ?? (isSupabaseConfigured ? searchRemote : null)
   const online = opts.online ?? (typeof navigator === 'undefined' ? true : navigator.onLine)
 
-  if (!remoteFn || !online) {
-    return { results: local, remoteProvider: null, remoteError: null }
-  }
-  try {
-    const remote = await remoteFn(q, opts.signal)
-    const seen = new Set(remote.results.map((m) => m.id))
-    return {
-      results: [...remote.results, ...local.filter((m) => !seen.has(m.id))],
-      remoteProvider: remote.provider,
-      remoteError: null,
-      notice: remote.notice,
+  const catalogP: Promise<{ rows: Medicine[]; error: string | null }> =
+    opts.includeCatalog === false
+      ? Promise.resolve({ rows: [], error: null })
+      : (opts.catalog ?? searchCatalogDataset)(q).then(
+          (rows) => ({ rows, error: null }),
+          (e) => ({ rows: [], error: e instanceof Error ? e.message : String(e) }),
+        )
+
+  let remote: SearchResponse | null = null
+  let remoteError: string | null = null
+  if (remoteFn && online) {
+    try {
+      remote = await remoteFn(q, opts.signal)
+    } catch (e) {
+      if (opts.signal?.aborted) throw e
+      remoteError = e instanceof Error ? e.message : String(e)
     }
-  } catch (e) {
-    if (opts.signal?.aborted) throw e
-    return { results: local, remoteProvider: null, remoteError: e instanceof Error ? e.message : String(e) }
+  }
+  const catalog = await catalogP
+  return {
+    // Order: live/remote → your manual entries → offline catalogue → demo.
+    results: merge(remote?.results ?? [], manual, catalog.rows, demo),
+    remoteProvider: remote?.provider ?? null,
+    remoteError,
+    catalogError: catalog.error,
+    notice: remote?.notice,
   }
 }

@@ -45,7 +45,7 @@ describe('combined search', () => {
   })
   it('puts remote results first and keeps local ones', async () => {
     const r = await searchMedicines('para', {
-      includeDemo: true, online: true,
+      includeDemo: true, online: true, includeCatalog: false,
       remote: async () => ({ results: [remoteMed], provider: 'oushodh' }),
     })
     expect(r.results[0].id).toBe(remoteMed.id)
@@ -54,7 +54,7 @@ describe('combined search', () => {
   })
   it('falls back to local results when the API fails', async () => {
     const r = await searchMedicines('para', {
-      includeDemo: true, online: true,
+      includeDemo: true, online: true, includeCatalog: false,
       remote: async () => { throw new Error('502 Bad Gateway') },
     })
     expect(r.remoteError).toBe('502 Bad Gateway')
@@ -65,6 +65,35 @@ describe('combined search', () => {
     const remote = vi.fn()
     await searchMedicines('para', { includeDemo: true, remote, online: false })
     expect(remote).not.toHaveBeenCalled()
+  })
+})
+
+describe('catalogue integration', () => {
+  const cat = (id: string, extra: Partial<Medicine> = {}): Medicine => ({ ...remoteMed, id, source: 'catalog', stale: true, ...extra })
+  it('merges remote, manual, catalogue and demo results in that order', async () => {
+    const mine = saveManualMedicine({ brandName: 'Paramine', genericName: 'Paracetamol', strength: '1 g', dosageForm: 'Tablet', manufacturer: 'Me', packSize: '10', pricePaisa: 999 })
+    const r = await searchMedicines('para', {
+      includeDemo: true, online: true,
+      remote: async () => ({ results: [remoteMed], provider: 'oushodh' }),
+      catalog: async () => [cat('mdb-1', { brandName: 'Parax' })],
+    })
+    expect(r.results.map((m) => m.source).slice(0, 3)).toEqual(['oushodh', 'manual', 'catalog'])
+    expect(r.results.at(-1)?.source).toBe('demo')
+    expect(r.results[1].id).toBe(mine.id)
+  })
+  it('drops catalogue duplicates of a remote result', async () => {
+    const r = await searchMedicines('remote', {
+      includeDemo: false, online: true,
+      remote: async () => ({ results: [{ ...remoteMed, source: 'catalog' }], provider: 'catalog' }),
+      catalog: async () => [cat('mdb-9')], // same brand/strength/form/pack/manufacturer
+    })
+    expect(r.results.map((m) => m.id)).toEqual([remoteMed.id])
+  })
+  it('still answers from the catalogue while offline, and reports a load failure', async () => {
+    const offline = await searchMedicines('remote', { includeDemo: false, online: false, catalog: async () => [cat('mdb-2')] })
+    expect(offline.results.map((m) => m.id)).toEqual(['mdb-2'])
+    const failed = await searchMedicines('remote', { includeDemo: false, online: false, catalog: async () => { throw new Error('404') } })
+    expect(failed).toMatchObject({ results: [], catalogError: '404' })
   })
 })
 

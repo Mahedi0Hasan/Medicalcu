@@ -13,7 +13,8 @@
     "typecheck": "tsc -b",
     "icons": "NODE_PATH=$(npm root -g) node scripts/generate-icons.mjs",
     "cap:android": "npm run build && npx cap add android && npx cap sync android",
-    "cap:sync": "npm run build && npx cap sync"
+    "cap:sync": "npm run build && npx cap sync",
+    "import:medicinedb": "node --experimental-sqlite --no-warnings scripts/import-medicinedb.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.2",

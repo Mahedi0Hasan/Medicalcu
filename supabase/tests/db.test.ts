@@ -131,6 +131,19 @@ describe('database schema', () => {
     expect((await as(ALICE, () => db.query('select * from medicine_search_cache'))).rows).toHaveLength(0)
   })
 
+  it('loads the generated medicinedb seed into the medicines table', async () => {
+    await db.exec(readFileSync(new URL('../seed/medicinedb.sql', import.meta.url), 'utf8'))
+    const { rows } = await db.query<{ n: number; priced: number }>(`select count(*)::int as n, count(mrp)::int as priced from medicines where external_id like 'medicinedb:%'`)
+    expect(rows[0].n).toBe(17586)
+    expect(rows[0].priced).toBe(17586 - 3188)
+    const napa = await db.query<Record<string, string>>(
+      `select brand_name, manufacturer, mrp, pack_size from medicines where search_text ilike '%napa%' and search_text ilike '%tablet%' and strength = '500mg' and brand_name = 'Napa'`)
+    expect(napa.rows).toEqual([{ brand_name: 'Napa', manufacturer: 'Beximco Pharmaceuticals Ltd.', mrp: '400.00', pack_size: "500's pack" }])
+    // Re-running the seed updates in place instead of duplicating.
+    await db.exec(readFileSync(new URL('../seed/medicinedb.sql', import.meta.url), 'utf8'))
+    expect((await db.query<{ n: number }>(`select count(*)::int as n from medicines where external_id like 'medicinedb:%'`)).rows[0].n).toBe(17586)
+  }, 60_000)
+
   it('supports multi-token catalogue search via search_text', async () => {
     const { rows } = await db.query<{ brand_name: string }>(`select brand_name from medicines where search_text ilike '%catalog%' and search_text ilike '%5 mg%'`)
     expect(rows.map((r) => r.brand_name)).toEqual(['Catalog Med'])

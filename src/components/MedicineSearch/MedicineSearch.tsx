@@ -60,7 +60,12 @@ export function MedicineSearch({ addedIds, onSelect, onManual, refreshKey }: Pro
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> {t('apiError')}
             </p>
           )}
-          {data.remoteProvider !== 'oushodh' && !data.remoteError && (
+          {data.catalogError && (
+            <p className="flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800" role="alert">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> {t('catalogError')}
+            </p>
+          )}
+          {data.results.some((m) => m.source === 'catalog') && (
             <p className="flex items-start gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
               <Info className="mt-0.5 h-4 w-4 shrink-0" /> {t('providerNote')}
             </p>

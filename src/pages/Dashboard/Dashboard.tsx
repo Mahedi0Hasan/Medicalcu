@@ -96,8 +96,8 @@ export function Dashboard() {
   const onPdf = () => downloadBillPdf(makePreview()).catch((e) => show(String(e), 'error'))
 
   return (
-    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
-      <div className="space-y-5">
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="min-w-0 space-y-5">
         <MedicineSearch addedIds={addedIds} onSelect={onSelect} onManual={(q) => setManual({ prefill: { brandName: q } })} refreshKey={searchRefresh} />
         <BillingTable
           items={state.items}
@@ -107,7 +107,7 @@ export function Dashboard() {
           onClear={() => dispatch({ type: 'clear' })}
         />
       </div>
-      <aside className="space-y-5 lg:sticky lg:top-20 lg:self-start">
+      <aside className="min-w-0 space-y-5 lg:sticky lg:top-20 lg:self-start">
         <DiscountCalculator value={state.discountInput} error={discountError} totals={totals} onChange={(value) => dispatch({ type: 'setDiscount', value })} />
         <BillSummary
           totals={totals}

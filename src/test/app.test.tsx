@@ -128,6 +128,17 @@ describe('dashboard workflow', () => {
     expect(listLocalBills()).toHaveLength(0)
   })
 
+  it('finds a real catalogue medicine, flags its dated price and bills it', async () => {
+    const { user } = renderApp()
+    await user.type(screen.getByRole('searchbox', { name: /search medicine/i }), 'napa tablet 500mg')
+    const add = await screen.findByRole('button', { name: 'Add Napa 500mg' }, { timeout: 3000 })
+    expect(screen.getByText(/medicinedb dataset/i)).toBeInTheDocument()
+    expect(screen.getAllByText('Price may be outdated').length).toBeGreaterThan(0)
+    await user.click(add)
+    expect(grandTotal()).toBe('৳400.00')
+    expect(within(screen.getByTestId('bill-row')).getByText('Dataset 2021')).toBeInTheDocument()
+  })
+
   it('renders in Bangla with Bangla digits', async () => {
     const { user } = renderApp('/', 'bn')
     expect(screen.getByText('বর্তমান বিল')).toBeInTheDocument()
