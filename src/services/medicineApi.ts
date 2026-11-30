@@ -7,6 +7,8 @@ import { validateMedicine } from '../utils/validateMedicine'
 import { isSupabaseConfigured, supabase } from './supabase'
 
 export const MIN_QUERY_LENGTH = 2
+/** Server-side search (Edge Function `medicine-search`) is opt-in: deploy the function first. */
+export const REMOTE_SEARCH_ENABLED = import.meta.env.VITE_ENABLE_REMOTE_SEARCH === 'true'
 const REMOTE_TIMEOUT_MS = 10_000
 
 /* ---------------- manual medicines (stored on this device) ---------------- */
@@ -140,7 +142,7 @@ export async function searchMedicines(query: string, opts: SearchOptions): Promi
   if (q.length < MIN_QUERY_LENGTH) return { results: [], remoteProvider: null, remoteError: null }
   const manual = listManualMedicines().filter((m) => matchesQuery(m, q))
   const demo = opts.includeDemo ? searchLocal(q, true).filter((m) => m.source === 'demo') : []
-  const remoteFn = opts.remote ?? (isSupabaseConfigured ? searchRemote : null)
+  const remoteFn = opts.remote ?? (isSupabaseConfigured && REMOTE_SEARCH_ENABLED ? searchRemote : null)
   const online = opts.online ?? (typeof navigator === 'undefined' ? true : navigator.onLine)
 
   const catalogP: Promise<{ rows: Medicine[]; error: string | null }> =

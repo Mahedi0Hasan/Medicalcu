@@ -28,7 +28,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
       signUp: async (email: string, password: string) => {
         if (!supabase) return 'Cloud sync not configured'
-        const { error } = await supabase.auth.signUp({ email, password })
+        // Confirmation links must return to this app, not the project's default Site URL.
+        const { error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: window.location.origin } })
         return error?.message ?? null
       },
       signOut: async () => {
